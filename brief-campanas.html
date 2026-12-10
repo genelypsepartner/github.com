@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brief de campañas · Genelypse</title>
+<style>
+:root{--bg:#0f1115;--card:#171a21;--line:#262b36;--tx:#e8eaf0;--mu:#8b93a7;--ac:#4f8cff;--ok:#2fbf71;--wa:#e0a526;--rd:#e5484d}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+header{display:flex;gap:12px;align-items:center;padding:14px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2;flex-wrap:wrap}
+h1{font-size:17px;margin:0 12px 0 0}h2{font-size:15px;margin:0 0 10px}h3{font-size:14px;margin:0}
+select,input,textarea{background:#0c0e12;color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit}
+input[type=number]{width:120px}button{background:var(--ac);color:#fff;border:0;border-radius:6px;padding:8px 12px;font-weight:600;cursor:pointer}
+button.sec{background:#262b36}button:disabled{opacity:.45;cursor:not-allowed}
+nav{display:flex;gap:4px;margin-left:auto}nav a{padding:6px 10px;border-radius:6px;color:var(--mu);text-decoration:none;cursor:pointer}nav a.on{background:var(--card);color:var(--tx)}
+main{padding:20px;max-width:1300px;margin:auto}.grid{display:grid;gap:14px}.g4{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.k{color:var(--mu);font-size:12px}.v{font-size:22px;font-weight:700;margin-top:2px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--mu);font-weight:500;font-size:12px}
+.camp{margin-top:14px}.camp>summary{cursor:pointer;list-style:none;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pill{font-size:11px;padding:2px 8px;border-radius:99px;background:#262b36;color:var(--mu)}.pill.ok{background:#16351f;color:var(--ok)}.pill.wa{background:#3a2f12;color:var(--wa)}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:12px}.r{text-align:right}.mu{color:var(--mu)}
+.ang{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.hide{display:none}.note{border-left:3px solid var(--wa);padding:8px 12px;background:#1d1a12;border-radius:6px;margin-top:10px}
+.bar{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+</style></head><body>
+<header>
+ <h1>Brief de campañas</h1>
+ <select id="esc"></select>
+ <select id="tpl"><option value="ciudad">Plantilla: Ciudades escuelas</option><option value="pueblo">Plantilla: Pueblos escuelas</option><option value="alto">Plantilla: Ciudades alto valor</option></select>
+ <span id="estado" class="pill wa">Borrador</span>
+ <nav><a data-t="estr" class="on">Estrategia</a><a data-t="ang">Ángulos y creativos</a><a data-t="pub">Públicos</a><a data-t="res">Resultados</a></nav>
+</header>
+<main>
+<section id="t-estr">
+ <div class="grid g4">
+  <div class="card"><div class="k">Presupuesto autorizado (mes)</div><input id="aut" type="number"></div>
+  <div class="card"><div class="k">Invertido a la fecha</div><input id="inv" type="number"></div>
+  <div class="card"><div class="k">Días activos / días actuales</div><input id="dact" type="number" style="width:70px"> / <input id="dcur" type="number" style="width:70px"></div>
+  <div class="card"><div class="k">Presupuesto diario total</div><div class="v" id="diario"></div><div class="k" id="falt"></div></div>
+ </div>
+ <div id="obs"></div>
+ <div id="arbol"></div>
+ <div class="bar">
+  <button id="aprobar">Aprobar estrategia</button>
+  <button class="sec" disabled title="Fase 3">Subir a Meta en pausa</button>
+  <button class="sec" id="exp">Exportar JSON</button>
+ </div>
+</section>
+<section id="t-ang" class="hide">
+ <div class="card"><h2>Ángulos priorizados</h2><div class="k">Orden según leads atribuidos en Kommo (últimos 30 días). El agente propone y tú apruebas.</div><div id="angs"></div></div>
+ <div class="card" style="margin-top:14px"><h2>Copys</h2><table><thead><tr><th>Nombre</th><th>Texto principal</th><th>Ángulo</th></tr></thead><tbody id="copys"></tbody></table></div>
+ <div class="card" style="margin-top:14px"><h2>Mensajes predefinidos de WhatsApp</h2><table><thead><tr><th>Campaña</th><th>Mensaje</th></tr></thead><tbody id="msgs"></tbody></table></div>
+</section>
+<section id="t-pub" class="hide"><div class="card"><h2>Públicos personalizados</h2><table><thead><tr><th>Nombre</th><th>Origen</th><th>Evento</th><th>Retención</th><th>Estado</th></tr></thead><tbody id="pubs"></tbody></table>
+<div class="note">Advantage+ audiencia siempre desactivado en los conjuntos de retargeting.</div></div></section>
+<section id="t-res" class="hide"><div class="card"><h2>Resultados</h2><p class="mu">Fase 4: aquí se verán gasto, conversaciones, costo por conversación y leads de Kommo por anuncio, con informe automático.</p></div></section>
+</main>
+<script>
+const TPL={ // % por campaña, de la hoja BASE
+ ciudad:[5,50,40,5,0], pueblo:[0,70,25,5,0], alto:[15,60,15,10,0]};
+const CAMPS=[
+ {k:'ALC',e:'🟣',n:'ALCANCE RECONOCIMIENTO',obj:'Maximizar el alcance de anuncios',pub:'{C} EXCLUIDO',meta:'OUTCOME_AWARENESS'},
+ {k:'INT',e:'🟢',n:'INTERACCION DIRECTO',obj:'Maximizar el número de conversaciones',pub:'{C} EXCLUIDO',meta:'OUTCOME_ENGAGEMENT'},
+ {k:'RTGI',e:'🔴',n:'RTG INTERACCION',obj:'Maximizar el número de conversaciones',pub:'{C} INTERACTUARON_20DIAS_INSTAGRAM_FACEBOOK',meta:'OUTCOME_ENGAGEMENT'},
+ {k:'RTGM',e:'🔴',n:'RTG IMPRESIONES',obj:'Maximizar el número de impresiones',pub:'{C} INTERACTUARON_5DIAS_INSTAGRAM_FACEBOOK',meta:'OUTCOME_AWARENESS'},
+ {k:'RTGC',e:'🔴',n:'RTG IMPRESIONES CTA',obj:'Maximizar el número de impresiones',pub:'{C} CTA_5DIAS_INSTAGRAM_FACEBOOK',meta:'OUTCOME_AWARENESS'}];
+// Datos: hoy embebidos desde la hoja; en producción vienen de Supabase
+const DATA={cars:{empresa:'Cars',ciudad:'Cali',tpl:'ciudad',aut:16000000,inv:1712774,dact:30,dcur:9,
+ obs:['Del presupuesto de Interacción directo, el 50% de los anuncios se pautan para BRILLA.'],
+ conjuntos:{ALC:['General'],INT:['Brenda Brilla','Brandon SS','Brenda SS','Melissa sin logo','Imágenes Gemini / ChatGPT','Ads Brilla','Personalizados de la escuela'],
+  RTGI:['Brenda Brilla','Brandon SS','Brenda SS','Melissa sin logo','Imágenes Gemini / ChatGPT','Personalizados de la escuela'],RTGM:['Brenda Brilla'],RTGC:[]},
+ angulos:[{n:'Inmovilización Cali',f:'Ganador Kommo',p:1},{n:'Multa',f:'Ganador Kommo',p:2},{n:'Financiación con Brilla',f:'Regla de la escuela',p:3},{n:'Reportado en Datacrédito',f:'Histórico agencia',p:4}],
+ ads:[{c:'INT',s:'Brenda Brilla',ang:'INMOVILIZACION',fmt:'VIDEO',copy:'COPY/CALI/1',st:'borrador'},
+      {c:'INT',s:'Brandon SS',ang:'MULTA',fmt:'VIDEO',copy:'COPY/CALI/2',st:'borrador'},
+      {c:'RTGI',s:'Brenda Brilla',ang:'INMOVILIZACION',fmt:'VIDEO',copy:'COPY/CALI/1',st:'borrador'}],
+ copys:[{n:'COPY/CALI/1',a:'Inmovilización',t:'(lo genera el agente en la Fase 2)'},{n:'COPY/CALI/2',a:'Multa',t:'(lo genera el agente en la Fase 2)'}],
+ msgs:{INT:'Hola equipo, estoy en Cali y quiero sacar mi licencia de conducción',RTGI:'Hola equipo❗, estoy en Cali y quiero sacar mi licencia de conducción❗'}}};
+const $=id=>document.getElementById(id),fmt=n=>'$'+Math.round(n).toLocaleString('es-CO');
+let cur='cars';
+function ini(){$('esc').innerHTML=Object.keys(DATA).map(k=>`<option value="${k}">${DATA[k].empresa} · ${DATA[k].ciudad}</option>`).join('');load()}
+function load(){const d=DATA[cur];$('tpl').value=d.tpl;['aut','inv','dact','dcur'].forEach(k=>$(k).value=d[k]);render()}
+function render(){
+ const d=DATA[cur];['aut','inv','dact','dcur'].forEach(k=>d[k]=+$(k).value);d.tpl=$('tpl').value;
+ const df=Math.max(d.dact-d.dcur,1),fal=d.aut-d.inv,dia=fal/df,C=d.ciudad.toUpperCase();
+ $('diario').textContent=fmt(dia);$('falt').textContent=`Faltan ${fmt(fal)} en ${df} días`;
+ $('obs').innerHTML=d.obs.map(o=>`<div class="note">${o}</div>`).join('');
+ $('arbol').innerHTML=CAMPS.map((c,i)=>{const pct=TPL[d.tpl][i],pc=dia*pct/100,cs=d.conjuntos[c.k]||[],ps=cs.length?pc/cs.length:0;
+  const nom=`${c.e} ${c.n}/${C}/${d.empresa.toUpperCase()}`;
+  const rows=cs.map(s=>{const ads=d.ads.filter(a=>a.c===c.k&&a.s===s);let n=0;
+   return `<tr><td>${C}/${s.toUpperCase()}</td><td class="r">${fmt(ps)}</td><td>${ads.map(a=>`<div><span class="mono">AD-${a.ang}-${a.fmt}-${++n}</span> <span class="pill">${a.copy}</span> <span class="pill ${a.st==='aprobado'?'ok':'wa'}">${a.st}</span></div>`).join('')||'<span class="mu">Sin anuncios aún</span>'}</td></tr>`}).join('');
+  return `<details class="card camp" ${pct?'open':''}><summary><h3>${nom}</h3><span class="pill">${pct}%</span><span class="pill">${fmt(pc)}/día</span><span class="pill">${c.obj}</span><span class="pill mono">${c.pub.replace('{C}',C)}</span></summary>
+  ${pct?`<table style="margin-top:10px"><thead><tr><th>Conjunto</th><th class="r">Presupuesto/día</th><th>Anuncios</th></tr></thead><tbody>${rows||'<tr><td colspan=3 class="mu">Sin conjuntos</td></tr>'}</tbody></table>`:'<div class="mu" style="margin-top:6px">0% en esta plantilla</div>'}</details>`}).join('');
+ $('angs').innerHTML=d.angulos.map(a=>`<div class="ang"><span><b>${a.p}.</b> ${a.n}</span><span class="pill">${a.f}</span></div>`).join('');
+ $('copys').innerHTML=d.copys.map(x=>`<tr><td class="mono">${x.n}</td><td>${x.t}</td><td>${x.a}</td></tr>`).join('');
+ $('msgs').innerHTML=Object.entries(d.msgs).map(([k,m])=>`<tr><td>${CAMPS.find(c=>c.k===k).n}</td><td>${m}</td></tr>`).join('');
+ const P=[['INTERACTUARON_20DIAS_INSTAGRAM','Instagram','Interactuaron con la cuenta profesional',20],['INTERACTUARON_20DIAS_FACEBOOK','Facebook','Interactuaron con la página',20],['INTERACTUARON_5DIAS_INSTAGRAM','Instagram','Interactuaron con la cuenta profesional',5],['INTERACTUARON_5DIAS_FACEBOOK','Facebook','Interactuaron con la página',5],['CTA_5DIAS_INSTAGRAM','Instagram','Clic en botón de llamada a la acción',5],['CTA_5DIAS_FACEBOOK','Facebook','Clic en botón de llamada a la acción',5]];
+ $('pubs').innerHTML=P.map(p=>`<tr><td class="mono">${p[0]}</td><td>${p[1]}</td><td>${p[2]}</td><td>${p[3]} días</td><td><span class="pill wa">Por verificar</span></td></tr>`).join('');
+}
+['aut','inv','dact','dcur','tpl'].forEach(k=>$(k).addEventListener('input',render));
+$('esc').onchange=e=>{cur=e.target.value;load()};
+$('aprobar').onclick=()=>{const s=$('estado');s.textContent='Aprobado';s.className='pill ok'};
+$('exp').onclick=()=>{const b=new Blob([JSON.stringify(DATA[cur],null,1)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=cur+'-brief.json';a.click()};
+document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>{document.querySelectorAll('nav a').forEach(x=>x.classList.toggle('on',x===a));['estr','ang','pub','res'].forEach(t=>$('t-'+t).classList.toggle('hide',t!==a.dataset.t))});
+ini();
+</script></body></html>
