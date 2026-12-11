@@ -6844,7 +6844,7 @@ function CommandCenter() {
     }
   }, pct(r.ritmo)))))), React.createElement("div", {
     className: "card seccion"
-  }, React.createElement("h3", null, "Indicadores por empresa"), tabla([th("Empresa"), th("Ritmo", 1), th("Facturación", 1), th("Meta", 1), th("Cumplimiento", 1), th("Venta diaria necesaria", 1), th("Proyección", 1), th("Ventas", 1), th("Facturó ayer", 1), th("Ritmo de pauta", 1), th("ROAS", 1), th("Tareas ⚡", 1)], filas.map(r => React.createElement("tr", {
+  }, React.createElement("h3", null, "Indicadores por empresa"), tabla([th("Empresa"), th("Ritmo", 1), th("Facturación", 1), th("Meta", 1), th("Cumplimiento", 1), th("Venta diaria necesaria", 1), th("Proyección", 1), th("Ventas", 1), th("Facturó ayer", 1), th("Ritmo de pauta", 1), th("ROAS", 1), th("Costo por venta", 1), th("Tareas ⚡", 1)], filas.map(r => React.createElement("tr", {
     key: r.empresa_id,
     style: {
       cursor: "pointer"
@@ -6865,7 +6865,7 @@ function CommandCenter() {
     color: color(num(r.ritmo))
   }), td(corto(r.facturacion), 1), td(ok(r.meta) ? corto(r.meta) : "sin meta", 1, ok(r.meta) ? null : {
     color: "var(--mut)"
-  }), td(pct(r.cumplimiento), 1), td(corto(r.venta_diaria_necesaria), 1), td(corto(r.proyeccion), 1), td(ok(r.ventas) ? nf.format(r.ventas) : "—", 1), td(corto(r.fact_ayer), 1), td(pct(r.ritmo_pauta), 1), td(ok(r.roas) ? nf1.format(r.roas) + "x" : "—", 1), td(r.tareas_auto_abiertas || 0, 1))))), React.createElement("div", {
+  }), td(pct(r.cumplimiento), 1), td(corto(r.venta_diaria_necesaria), 1), td(corto(r.proyeccion), 1), td(ok(r.ventas) ? nf.format(r.ventas) : "—", 1), td(corto(r.fact_ayer), 1), td(pct(r.ritmo_pauta), 1), td(ok(r.roas) ? nf1.format(r.roas) + "x" : "—", 1), td(ok(r.costo_venta) ? "$" + nf.format(Number(r.costo_venta)) : "—", 1), td(r.tareas_auto_abiertas || 0, 1))))), React.createElement("div", {
     className: "card seccion"
   }, React.createElement("div", {
     style: {
