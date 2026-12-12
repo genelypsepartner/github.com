@@ -1134,7 +1134,14 @@ function Inicio() {
   })).sort((a, b) => a.p.pct - b.p.pct || a.e.nombre.localeCompare(b.e.nombre));
   return React.createElement("div", null, React.createElement("div", {
     className: "pag-cab"
-  }, React.createElement("div", null, React.createElement("h1", null, "Hola, ", me.nombre.split(" ")[0], " \uD83D\uDC4B"), React.createElement("p", null, "Resumen general de Genelypse \xB7 ", fmtFecha(hoy))), React.createElement("button", {
+  }, React.createElement("div", null, React.createElement("h1", null, "Hola, ", me.nombre.split(" ")[0], " \uD83D\uDC4B"), React.createElement("p", null, "Resumen general de Genelypse \xB7 ", fmtFecha(hoy)), ["ac0a5ac0-74ad-4c84-9631-53f5752a8218", "921537c9-d0a2-4933-b009-4ee66427da9d"].includes(me.id) && React.createElement("a", {
+    className: "btn chico",
+    href: "brief-campanas.html",
+    style: {
+      marginTop: 8,
+      display: "inline-block"
+    }
+  }, "\uD83D\uDCE3 Brief de campa\xF1as Meta")), React.createElement("button", {
     className: "btn primario",
     onClick: () => ir("tareas", {
       vista: "asignar"
