@@ -6625,6 +6625,7 @@ function CommandCenter() {
   const [ind, setInd] = useState(null);
   const [reglas, setReglas] = useState([]);
   const [ejec, setEjec] = useState([]);
+  const [comMap, setComMap] = useState({});
   const [err, setErr] = useState("");
   const [modo, setModo] = useState("abiertas");
   const [emp, setEmp] = useState("");
@@ -6634,12 +6635,17 @@ function CommandCenter() {
   useEffect(() => {
     let vivo = true;
     setErr("");
-    Promise.all([sb.rpc("cc_indicadores"), sb.from("reglas_auto").select("*").order("orden"), sb.from("cc_ejecuciones").select("*").order("ejecutado_en", {
+    Promise.all([sb.rpc("cc_indicadores"), sb.rpc("cc_comerciales"), sb.from("reglas_auto").select("*").order("orden"), sb.from("cc_ejecuciones").select("*").order("ejecutado_en", {
       ascending: false
-    }).limit(10)]).then(([a, b, c]) => {
+    }).limit(10)]).then(([a, cm, b, c]) => {
       if (!vivo) return;
       if (a.error) setErr(a.error.message);
       setInd(a.data || []);
+      const mp = {};
+      (cm.data || []).forEach(x => {
+        mp[x.empresa_id] = x.comerciales_activos;
+      });
+      setComMap(mp);
       setReglas(b.data || []);
       setEjec(c.data || []);
     });
@@ -6666,7 +6672,11 @@ function CommandCenter() {
   const pct = v => ok(v) ? nf.format(Math.round(Number(v) * 100)) + "%" : "—";
   const color = r => !ok(r) ? "#9B9B9F" : r >= 1 ? "#4CAF7D" : r >= .9 ? "#F2B84B" : "#E06C6C";
   const filas = (ind || []).filter(r => !emp || r.empresa_id === emp);
-  const conMeta = filas.filter(r => num(r.meta) > 0);
+  const conMeta0 = filas.filter(r => num(r.meta) > 0);
+  const EXCL_TOT = ["50815410-a33d-4569-9d22-1d13c426fdf8", "f911718c-386d-41d1-a463-cc7cec6b0763"];
+  const noSuma = r => EXCL_TOT.includes(r.cc_company_id);
+  const filasT = filas.filter(r => !noSuma(r));
+  const conMeta = filasT.filter(r => num(r.meta) > 0);
   const suma = (a, k) => a.reduce((s, r) => s + (num(r[k]) || 0), 0);
   const meta = suma(conMeta, "meta"),
     factCm = suma(conMeta, "facturacion"),
@@ -6681,9 +6691,32 @@ function CommandCenter() {
   const empNombre = id => (data.empresas.find(e => e.id === id) || {}).nombre || "—";
   const lidNombres = ids => (ids || []).map(id => (data.lideres.find(l => l.id === id) || {}).nombre).filter(Boolean).join(", ") || "—";
   const corte = ind && ind[0] && ind[0].corte;
+  const proyTotal = suma(conMeta, "proyeccion");
+  const promDiarioReal = conMeta.reduce((s, r) => s + (num(r.dias_trans) > 0 ? (num(r.facturacion) || 0) / num(r.dias_trans) : 0), 0);
+  const promDiarioNec = suma(conMeta, "venta_diaria_necesaria");
+  const diasMes = conMeta[0] ? num(conMeta[0].dias_mes) : null,
+    diasTrans = conMeta[0] ? num(conMeta[0].dias_trans) : null;
+  const kpis2 = [{
+    l: "Proyección del mes (días hábiles" + (diasMes ? ": " + diasTrans + " de " + diasMes : "") + ")",
+    v: corto(proyTotal),
+    c: color(meta ? proyTotal / meta : null)
+  }, {
+    l: "Promedio de venta diaria actual",
+    v: corto(promDiarioReal),
+    c: "#5B9BF5"
+  }, {
+    l: "Venta diaria necesaria para la meta",
+    v: corto(promDiarioNec),
+    c: promDiarioReal >= promDiarioNec ? "#4CAF7D" : "#E06C6C"
+  }];
+  const prom = k => {
+    const v = filasT.map(r => num(r[k])).filter(x => x !== null);
+    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+  };
+  const comTot = filasT.reduce((s, r) => s + (comMap[r.empresa_id] || 0), 0);
   const kpis = [{
     l: "Facturación del mes",
-    v: corto(suma(filas, "facturacion")),
+    v: corto(suma(filasT, "facturacion")),
     c: "#8B5CF6"
   }, {
     l: "Cumplimiento de la meta (" + corto(meta) + ")",
@@ -6750,7 +6783,35 @@ function CommandCenter() {
       fontSize: 13
     }
   }, React.createElement("thead", null, React.createElement("tr", null, cab)), React.createElement("tbody", null, cuerpo)));
-  const maxR = Math.max(1.2, ...conMeta.map(r => num(r.ritmo) || 0));
+  const filasX = filas.filter(noSuma);
+  const filaEmp = r => React.createElement("tr", {
+    key: r.empresa_id,
+    style: {
+      cursor: "pointer"
+    },
+    onClick: () => ir("empresas", {
+      empresa: r.empresa_id
+    })
+  }, td(React.createElement("span", null, React.createElement("i", {
+    style: {
+      display: "inline-block",
+      width: 9,
+      height: 9,
+      borderRadius: 9,
+      marginRight: 6,
+      background: color(num(r.ritmo))
+    }
+  }), r.empresa, noSuma(r) && React.createElement("small", {
+    style: {
+      color: "var(--mut)",
+      marginLeft: 6
+    }
+  }, "(no suma)"))), td(pct(r.ritmo), 1, {
+    color: color(num(r.ritmo))
+  }), td(corto(r.facturacion), 1), td(ok(r.meta) ? corto(r.meta) : "sin meta", 1, ok(r.meta) ? null : {
+    color: "var(--mut)"
+  }), td(pct(r.cumplimiento), 1), td(corto(r.venta_diaria_necesaria), 1), td(corto(r.proyeccion), 1), td(ok(r.ventas) ? nf.format(r.ventas) : "—", 1), td(corto(r.fact_ayer), 1), td(pct(r.ritmo_pauta), 1), td(ok(r.roas) ? nf1.format(r.roas) + "x" : "—", 1), td(ok(r.costo_venta) ? "$" + nf.format(Number(r.costo_venta)) : "—", 1), td(comMap[r.empresa_id] || 0, 1), td(comMap[r.empresa_id] ? corto(num(r.facturacion) / comMap[r.empresa_id]) : "—", 1), td(r.tareas_auto_abiertas || 0, 1));
+  const maxR = Math.max(1.2, ...conMeta0.map(r => num(r.ritmo) || 0));
   return React.createElement("div", null, React.createElement("div", {
     className: "pag-cab"
   }, React.createElement("div", null, React.createElement("h1", null, "⚡ Command Center"), React.createElement("p", null, "Ventas, metas y pauta de cada empresa en vivo, y las tareas que se crean solas cuando un indicador se sale de rango", corte ? " · corte al " + corte.slice(8, 10) + "/" + corte.slice(5, 7) : "", ".")), React.createElement("div", {
@@ -6788,6 +6849,21 @@ function CommandCenter() {
     className: "v"
   }, k.v), React.createElement("div", {
     className: "l"
+  }, k.l)))), React.createElement("div", {
+    className: "grid g3",
+    style: {
+      marginTop: 12
+    }
+  }, kpis2.map(k => React.createElement("div", {
+    key: k.l,
+    className: "kpi",
+    style: {
+      "--c": k.c
+    }
+  }, React.createElement("div", {
+    className: "v"
+  }, k.v), React.createElement("div", {
+    className: "l"
   }, k.l)))), React.createElement("p", {
     style: {
       color: "var(--mut)",
@@ -6803,7 +6879,7 @@ function CommandCenter() {
     }
   }, "Verde: 100% o más de lo esperado · Ámbar: 90–100% · Rojo: menos de 90% (crea tarea de plan de choque). Toca una empresa para abrirla."), React.createElement("div", {
     className: "lista"
-  }, conMeta.slice().sort((a, b) => num(b.ritmo) - num(a.ritmo)).map(r => React.createElement("div", {
+  }, conMeta0.slice().sort((a, b) => num(b.ritmo) - num(a.ritmo)).map(r => React.createElement("div", {
     key: r.empresa_id,
     onClick: () => ir("empresas", {
       empresa: r.empresa_id
@@ -6851,28 +6927,21 @@ function CommandCenter() {
     }
   }, pct(r.ritmo)))))), React.createElement("div", {
     className: "card seccion"
-  }, React.createElement("h3", null, "Indicadores por empresa"), tabla([th("Empresa"), th("Ritmo", 1), th("Facturación", 1), th("Meta", 1), th("Cumplimiento", 1), th("Venta diaria necesaria", 1), th("Proyección", 1), th("Ventas", 1), th("Facturó ayer", 1), th("Ritmo de pauta", 1), th("ROAS", 1), th("Costo por venta", 1), th("Tareas ⚡", 1)], filas.map(r => React.createElement("tr", {
-    key: r.empresa_id,
+  }, React.createElement("h3", null, "Indicadores por empresa"), tabla([th("Empresa"), th("Ritmo", 1), th("Facturación", 1), th("Meta", 1), th("Cumplimiento", 1), th("Venta diaria necesaria", 1), th("Proyección", 1), th("Ventas", 1), th("Facturó ayer", 1), th("Ritmo de pauta", 1), th("ROAS", 1), th("Costo por venta", 1), th("Comerciales", 1), th("Fact. por comercial", 1), th("Tareas ⚡", 1)], filasT.map(filaEmp).concat([React.createElement("tr", {
+    key: "total",
     style: {
-      cursor: "pointer"
-    },
-    onClick: () => ir("empresas", {
-      empresa: r.empresa_id
-    })
-  }, td(React.createElement("span", null, React.createElement("i", {
-    style: {
-      display: "inline-block",
-      width: 9,
-      height: 9,
-      borderRadius: 9,
-      marginRight: 6,
-      background: color(num(r.ritmo))
+      fontWeight: 700,
+      background: "var(--bg2, rgba(255,255,255,.04))"
     }
-  }), r.empresa)), td(pct(r.ritmo), 1, {
-    color: color(num(r.ritmo))
-  }), td(corto(r.facturacion), 1), td(ok(r.meta) ? corto(r.meta) : "sin meta", 1, ok(r.meta) ? null : {
-    color: "var(--mut)"
-  }), td(pct(r.cumplimiento), 1), td(corto(r.venta_diaria_necesaria), 1), td(corto(r.proyeccion), 1), td(ok(r.ventas) ? nf.format(r.ventas) : "—", 1), td(corto(r.fact_ayer), 1), td(pct(r.ritmo_pauta), 1), td(ok(r.roas) ? nf1.format(r.roas) + "x" : "—", 1), td(ok(r.costo_venta) ? "$" + nf.format(Number(r.costo_venta)) : "—", 1), td(r.tareas_auto_abiertas || 0, 1))))), React.createElement("div", {
+  }, td("Total / promedio"), td(esperado ? pct(factCm / esperado) : "—", 1), td(corto(suma(filasT, "facturacion")), 1), td(corto(meta), 1), td(meta ? pct(factCm / meta) : "—", 1), td(corto(promDiarioNec), 1), td(corto(suma(filasT, "proyeccion")), 1), td(nf.format(suma(filasT, "ventas")), 1), td(corto(suma(filasT, "fact_ayer")), 1), td(pct(prom("ritmo_pauta")), 1), td(prom("roas") !== null ? nf1.format(prom("roas")) + "x" : "—", 1), td(prom("costo_venta") !== null ? "$" + nf.format(prom("costo_venta")) : "—", 1), td(nf.format(comTot), 1), td(comTot ? corto(suma(filasT, "facturacion") / comTot) : "—", 1), td(nf.format(suma(filasT, "tareas_auto_abiertas")), 1))]))), filasX.length > 0 && React.createElement("div", {
+    className: "card seccion"
+  }, React.createElement("h3", null, "Aparte · no suman en los totales"), React.createElement("p", {
+    style: {
+      color: "var(--mut)",
+      fontSize: 12,
+      margin: "0 0 10px"
+    }
+  }, "Clínica del Rayón y Grupo Sports (Rally Alexa) se muestran por separado y no entran en las sumas ni promedios de arriba."), tabla([th("Empresa"), th("Ritmo", 1), th("Facturación", 1), th("Meta", 1), th("Cumplimiento", 1), th("Venta diaria necesaria", 1), th("Proyección", 1), th("Ventas", 1), th("Facturó ayer", 1), th("Ritmo de pauta", 1), th("ROAS", 1), th("Costo por venta", 1), th("Comerciales", 1), th("Fact. por comercial", 1), th("Tareas ⚡", 1)], filasX.map(filaEmp))), React.createElement("div", {
     className: "card seccion"
   }, React.createElement("div", {
     style: {
