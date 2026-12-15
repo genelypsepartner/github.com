@@ -22,6 +22,7 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:7px 8px;
 .bar{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
 #login{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:9}
 #login .card{width:320px;display:grid;gap:10px}.log{font-size:12px;color:var(--mu)}
+.embebido body{background:transparent}.embebido header{position:static;background:transparent;padding:0 0 12px}.embebido header h1{display:none}.embebido main{padding:0;max-width:none}
 </style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script></head><body>
 <div id="login" class="hide"><form class="card" id="lf"><h2>Entrar</h2><input id="lu" type="email" placeholder="Correo" required><input id="lp" type="password" placeholder="Contraseña" required><button>Entrar</button><div id="le" class="log"></div></form></div>
 <header>
@@ -69,12 +70,15 @@ const CAMPS=[
  {k:'RTGI',e:'🔴',n:'RTG INTERACCION',obj:'Maximizar el número de conversaciones',pub:'{C} INTERACTUARON_20DIAS_INSTAGRAM_FACEBOOK',meta:'OUTCOME_ENGAGEMENT'},
  {k:'RTGM',e:'🔴',n:'RTG IMPRESIONES',obj:'Maximizar el número de impresiones',pub:'{C} INTERACTUARON_5DIAS_INSTAGRAM_FACEBOOK',meta:'OUTCOME_AWARENESS'},
  {k:'RTGC',e:'🔴',n:'RTG IMPRESIONES CTA',obj:'Maximizar el número de impresiones',pub:'{C} CTA_5DIAS_INSTAGRAM_FACEBOOK',meta:'OUTCOME_AWARENESS'}];
-const sb=supabase.createClient('https://xkccdmocrrwiwhutyidk.supabase.co','sb_publishable__-7bIIa93mx6hL5EGWGSxg_ERlvaaQ1',{db:{schema:'genelypse'},auth:{persistSession:true,autoRefreshToken:true}});
+// Dentro del dashboard (pestaña Tráfico) se usa la misma conexión y sesión del panel: no se pide iniciar sesión otra vez.
+const PADRE=(()=>{try{return window.parent!==window&&window.parent.__genelypseSb||null}catch(e){return null}})();
+if(PADRE)document.documentElement.classList.add('embebido');
+const sb=PADRE||supabase.createClient('https://xkccdmocrrwiwhutyidk.supabase.co','sb_publishable__-7bIIa93mx6hL5EGWGSxg_ERlvaaQ1',{db:{schema:'genelypse'},auth:{persistSession:true,autoRefreshToken:true}});
 let DATA={},ROWS={};
 const ESTADOS={borrador:['Borrador','wa'],aprobado:['Aprobado','ok'],subir_solicitado:['Subida a Meta solicitada','wa'],subido_pausado:['En Meta (pausado)','ok'],error:['Error al subir','']};
 const $=id=>document.getElementById(id),fmt=n=>'$'+Math.round(n).toLocaleString('es-CO');
 let cur=null;
-async function ini(){const {data:{session}}=await sb.auth.getSession();if(!session){$('login').classList.remove('hide');return}
+async function ini(){const {data:{session}}=await sb.auth.getSession();if(!session){if(PADRE){$('msg').textContent='Inicia sesión en el panel para ver el brief.';return}$('login').classList.remove('hide');return}
  $('login').classList.add('hide');const {data,error}=await sb.from('meta_briefs').select('*').order('empresa');if(error){$('msg').textContent='Error: '+error.message;return}
  data.forEach(r=>{ROWS[r.id]=r;DATA[r.id]=Object.assign({empresa:r.empresa,ciudad:r.ciudad},r.datos)});cur=data[0]&&data[0].id;if(!cur){$('msg').textContent='Sin briefs';return}
  $('esc').innerHTML=Object.keys(DATA).map(k=>`<option value="${k}">${DATA[k].empresa} · ${DATA[k].ciudad}</option>`).join('');load()}
