@@ -88,6 +88,15 @@ const VRE=/\[(NOMBRE DE LA EMPRESA|CIUDAD|VALOR DEL AHORRO|FECHA DE FINALIZACI[^
 const VARS=d=>Object.assign({nombre:d.empresa,ciudad:d.ciudad,ahorro:'',fecha:''},d.vars||{});
 function llenar(t,d){const v=VARS(d);return String(t||'').replace(/\[NOMBRE DE LA EMPRESA\]/g,v.nombre||'[NOMBRE DE LA EMPRESA]').replace(/\[CIUDAD\]/g,v.ciudad||'[CIUDAD]').replace(/\[VALOR DEL AHORRO\]/g,v.ahorro||'[VALOR DEL AHORRO]').replace(/\[FECHA DE FINALIZACI[ÓO]N DEL CONCURSO\]/g,v.fecha||'[FECHA DE FINALIZACIÓN DEL CONCURSO]')}
 function aplicarCopy(d,a){const c=COPYS.find(x=>x.id==a.copy_base);if(!c)return;a.texto=llenar(c.texto,d);a.titulo=llenar(c.titulo,d)}
+// Elige solo el copy base por el tema del video: si el mismo video ya tiene copy en otro anuncio se usa ese tema; si no, por palabras del nombre. Alterna los dos copys de cada tema.
+const TEMAS=[{ids:[1,2],re:/premio|moto ?electric|concurso|sorteo|rifa|regal|navidad|diciembre/},{ids:[3,4],re:/brilla|gas|recibo|reportad|financ|cuota|credito|datacredito/},{ids:[5,6],re:/contado|ahorr|descuento|precio|promo|oferta|black/},{ids:[7,8],re:/./}];
+function autoCopy(d,a){if(!COPYS.length||a.meta_ad_id||a.texto||a.copy_base)return;const med=a.video_id||a.image_hash;
+ const otro=(d.ads||[]).find(x=>x!==a&&(x.video_id||x.image_hash)===med&&x.copy_base);
+ const norm=String((a.archivo||'')+' '+(a.nombre||'')).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+ let t=otro?TEMAS.find(t=>t.ids.includes(+otro.copy_base)):TEMAS.find(t=>t.re.test(norm));
+ if(t.ids[0]===5&&!VARS(d).ahorro)t=TEMAS[3];
+ const usos=id=>(d.ads||[]).filter(x=>x.c===a.c&&+x.copy_base===id).length;
+ const id=otro&&otro.c!==a.c&&t.ids.includes(+otro.copy_base)?t.ids.find(i=>i!==+otro.copy_base):(usos(t.ids[0])<=usos(t.ids[1])?t.ids[0]:t.ids[1]);if(!COPYS.some(c=>c.id===id))return;a.copy_base=id;aplicarCopy(d,a)}
 const cambiado=a=>a.meta_ad_id&&a.pub_texto!==undefined&&(a.texto!==a.pub_texto||(a.titulo||'')!==(a.pub_titulo||''));
 function quitarAd(d,i){const a=d.ads[i];d.ads.splice(i,1);const ids=(d.meta_ids||{}).conjuntos||{};if(!d.ads.some(x=>x.c===a.c&&x.s===a.s)&&!ids[a.c+'/'+a.s]&&d.conjuntos&&d.conjuntos[a.c])d.conjuntos[a.c]=d.conjuntos[a.c].filter(s=>s!==a.s);render();$('msg').textContent='Quitado. Pulsa Guardar para dejarlo así.'}
 const $=id=>document.getElementById(id),fmt=n=>'$'+Math.round(n).toLocaleString('es-CO');
@@ -115,7 +124,7 @@ function pintarVideos(){const d=DATA[cur],vs=VIDS[cur];if(!vs){cargarVideos();re
   d.conjuntos=d.conjuntos||{};(d.conjuntos[k]=d.conjuntos[k]||[]).includes(CONJ)||d.conjuntos[k].push(CONJ);
   const base=(v.titulo||id).replace(/\.[a-z0-9]+(_\d+)?$/i,'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'').toUpperCase().slice(0,40);
   (d.ads=d.ads||[]).push(Object.assign({c:k,s:CONJ,st:'borrador',fmt:img?'IMAGEN':'VIDEO',nombre:`AD-${k}-${base}`,archivo:v.titulo||id,titulo:'',texto:''},img?{image_hash:v.hash}:{video_id:id}));
-  render();$('msg').textContent='Agregado. Escribe su texto abajo y pulsa Guardar anuncios.'})}
+  autoCopy(d,d.ads[d.ads.length-1]);render();$('msg').textContent='Agregado con su copy. Pulsa Guardar anuncios.'})}
 function load(){const d=DATA[cur];$('tpl').value=d.tpl;const v=VARS(d);['nombre','ciudad','ahorro','fecha'].forEach(k=>$('v_'+k).value=v[k]||'');['aut','inv','dact','dcur'].forEach(k=>$(k).value=d[k]);render()}
 function render(){
  const d=DATA[cur];['aut','inv','dact','dcur'].forEach(k=>d[k]=+$(k).value);d.tpl=$('tpl').value;
@@ -134,6 +143,7 @@ function render(){
  const us=d.ultima_subida;$('subErr').innerHTML=R.estado==='error'&&us&&us.errores&&us.errores.length?`<div class="note" style="border-color:var(--rd)"><b>No se pudo subir todo:</b>${us.errores.map(e=>`<div>${esc(e)}</div>`).join('')}</div>`:'';
  clearTimeout(POLL);if(R.estado==='subir_solicitado')POLL=setTimeout(recargar,15000);
  pintarVideos();
+(d.ads||[]).forEach(a=>autoCopy(d,a));
  $('adsT').innerHTML=(d.ads||[]).map((a,i)=>{const est=a.meta_ad_id?(cambiado(a)?['wa','Cambio por subir']:['ok','En Meta (pausa)']):!(a.video_id||a.image_hash)?['','Sin video ni imagen']:!a.texto?['wa','Falta el texto']:VRE.test(a.texto+(a.titulo||''))?['wa','Faltan datos del copy']:['wa','Listo para subir'];
   return `<tr><td class="mono">${esc(a.nombre)}<div class="k">${esc(a.archivo)}</div></td><td>${(CAMPS.find(c=>c.k===a.c)||{n:a.c}).n}</td><td><select data-i="${i}" class="cb" style="max-width:170px"><option value="">Personalizado</option>${COPYS.map(c=>`<option value="${c.id}" ${a.copy_base==c.id?'selected':''}>${esc(c.nombre)}</option>`).join('')}</select></td><td><textarea data-i="${i}" data-f="texto" rows=3 style="width:100%">${esc(a.texto)}</textarea></td><td><input data-i="${i}" data-f="titulo" value="${esc(a.titulo)}"></td><td><span class="pill ${est[0]}">${est[1]}</span></td><td>${a.meta_ad_id?'':`<button class="sec del" data-i="${i}" title="Quitar">✕</button>`}</td></tr>`}).join('')||'<tr><td colspan=7 class="mu">Aún no hay anuncios. Agrega videos o imágenes de la cuenta arriba.</td></tr>';
  document.querySelectorAll('#adsT .cb').forEach(el=>el.onchange=()=>{const a=d.ads[el.dataset.i];if(el.value){a.copy_base=+el.value;aplicarCopy(d,a)}else delete a.copy_base;render()});
