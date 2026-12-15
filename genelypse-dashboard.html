@@ -6787,7 +6787,8 @@ function Trafico() {
         React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 } },
           React.createElement("h3", { style: { margin: 0 } }, "Configuración de tráfico"),
           React.createElement("button", { className: "btn chico", onClick: () => setVerConfig(v => !v) }, verConfig ? "Ocultar" : "Ver")),
-        verConfig && React.createElement(TraficoConfig, { esAdmin, avisar, alCambiar: () => setN(x => x + 1) }))),
+        verConfig && React.createElement(TraficoConfig, { esAdmin, avisar, alCambiar: () => setN(x => x + 1) })),
+      React.createElement(TraficoBrief, null)),
     det && React.createElement(TraficoDetalle, { fila: det, esAdmin, avisar, onClose: () => setDet(null), fmt: { cop, pc, ent, ddmm, chipEst } }));
 }
 function TraficoDetalle({ fila, esAdmin, avisar, onClose, fmt }) {
@@ -6887,6 +6888,23 @@ function TraficoHistorico({ rows, todos, D, H, fEmp, fmt, verDia }) {
             React.createElement("td", { style: cel }, React.createElement("b", null, ddmm(d.fecha))),
             [cop(d.diario), cop(d.esp), cop(d.inv), cop(d.gd), ent(d.ld), ent(d.lm), ent(d.cd), d.cd ? cop(d.gd / d.cd) : "—", d.cm ? cop(d.inv / d.cm) : "—", d.esp ? pc(d.inv / d.esp * 100) : "—"].map((v, i) => React.createElement("td", { key: i, style: { ...cel, textAlign: "right" } }, v)),
             React.createElement("td", { style: cel }, una ? chipEst(d.estado, d.det) : (d.malas ? d.malas + " de " + d.n : "Ninguna")))))))));
+}
+function TraficoBrief() {
+  const ref = React.useRef(null);
+  const [alto, setAlto] = useState(900);
+  useEffect(() => {
+    const f = ref.current; if (!f) return;
+    let ro = null; const iv = setInterval(() => ajustar(), 2000);
+    const ajustar = () => { try { const d = f.contentDocument; if (d && d.body) { const fondo = Math.max(0, ...Array.from(d.body.children).filter(e => e.tagName !== "SCRIPT").map(e => e.getBoundingClientRect().bottom + (d.defaultView ? d.defaultView.scrollY : 0))); if (fondo > 0) setAlto(Math.max(500, Math.ceil(fondo) + 32)); } } catch (e) {} };
+    const alCargar = () => { ajustar(); try { if (ro) ro.disconnect(); ro = new ResizeObserver(ajustar); ro.observe(f.contentDocument.body); } catch (e) {} };
+    f.addEventListener("load", alCargar);
+    return () => { f.removeEventListener("load", alCargar); if (ro) ro.disconnect(); clearInterval(iv); };
+  }, []);
+  return React.createElement("div", { className: "card seccion" },
+    React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 8 } },
+      React.createElement("h3", { style: { margin: 0 } }, "Brief de campañas"),
+      React.createElement("a", { className: "btn chico", href: "brief-campanas.html", target: "_blank", rel: "noopener" }, "Abrir en pestaña nueva ↗")),
+    React.createElement("iframe", { ref, src: "brief-campanas.html", title: "Brief de campañas", style: { width: "100%", height: alto, border: 0, borderRadius: 10, display: "block", background: "transparent" } }));
 }
 function TraficoConfig({ esAdmin, avisar, alCambiar }) {
   const [cfg, setCfg] = useState(null);
