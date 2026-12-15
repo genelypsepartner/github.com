@@ -6746,11 +6746,6 @@ function Trafico() {
         React.createElement("label", { className: "xs muted", style: { display: "flex", alignItems: "center", gap: 4 } }, "Hasta",
           React.createElement("input", { type: "date", value: H, min: per && per.min || undefined, max: maxF || undefined, onChange: e => setHasta(e.target.value) })),
         React.createElement("button", { className: "btn", onClick: pedir }, "↻ Actualizar ahora"))),
-    maxF && H && React.createElement("div", { className: "sub-tabs", style: { margin: "0 0 10px", flexWrap: "wrap" } },
-      (() => { const pm = addD(H.slice(0, 8) + "01", -1); const lim = f => f > maxF ? maxF : f;
-        return [["Ayer", maxF, maxF], ["Últimos 7 días", addD(maxF, -6), maxF], ["1.ª quincena", H.slice(0, 8) + "01", lim(H.slice(0, 8) + "15")],
-          ["2.ª quincena", H.slice(0, 8) + "16", lim(finMes(H))], ["Mes completo", H.slice(0, 8) + "01", lim(finMes(H))], ["Mes anterior", pm.slice(0, 8) + "01", pm]]; })()
-        .map(([l, a, b]) => React.createElement("button", { key: l, className: "btn chico" + (a === D && b === H ? " on" : ""), disabled: a > b, onClick: () => { setDesde(a); setHasta(b); } }, l))),
     !rangoOk && React.createElement("div", { className: "aviso" }, "La fecha \"Desde\" debe ser anterior o igual a la fecha \"Hasta\"."),
     per && per.pendientes && per.pendientes.length ? React.createElement("div", { className: "xs muted", style: { marginBottom: 8 } }, "Meses que se están cargando desde Meta: ", per.pendientes.map(nomMes).join(", "), ". Aparecen solos cuando termine la carga.") : null,
     err && React.createElement("div", { className: "aviso" }, "No se pudo leer la información de tráfico: ", err),
