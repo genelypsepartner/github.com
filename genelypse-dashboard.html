@@ -6625,6 +6625,8 @@ const TRAFICO_ESTADOS = [
   { id: "EN PAUSA AUTORIZADA", c: "#9B9B9F", o: 7 },
   { id: "NORMAL", c: "#4CAF7D", o: 8 }
 ];
+const TRAFICO_ORDEN = ["Atenas", "Autogo", "Carss", "Cda Grupo Sport", "CEA la 28", "Cevial", "Clínica Del Rayón", "Eduvial", "Eduvial - Virginia", "Grupo Sport Alexa", "Punto Tránsito", "Ruta Maestra", "Ruta Segura", "San José", "Trámites Candelaria", "Trámites Florida", "TTC"];
+const traficoPos = n => { const i = TRAFICO_ORDEN.findIndex(x => x.toLowerCase() === String(n || "").toLowerCase()); return i < 0 ? 999 : i; };
 const TRAFICO_COMP = [["interaccion", "Interacción directa"], ["retargeting", "Retargeting de interacción"], ["alcance", "Alcance"], ["otro", "Sin clasificar"]];
 function Trafico() {
   const { me, avisar } = useApp();
@@ -6633,25 +6635,59 @@ function Trafico() {
   const [err, setErr] = useState("");
   const [fEmp, setFEmp] = useState("");
   const [fEst, setFEst] = useState("");
-  const [orden, setOrden] = useState("prioridad");
-  const [fecha, setFecha] = useState("");
+  const [orden, setOrden] = useState("personal");
+  const [desde, setDesde] = useState("");
+  const [hasta, setHasta] = useState("");
+  const [hrows, setHrows] = useState(null);
   const [det, setDet] = useState(null);
   const [verConfig, setVerConfig] = useState(false);
   const [n, setN] = useState(0);
   const [vista, setVista] = useState("dia");
-  const [mes, setMes] = useState("");
   const [per, setPer] = useState(null);
-  useEffect(() => { sb.rpc("trafico_periodos").then(({ data }) => setPer(data || null)); }, [n]);
+  useEffect(() => { sb.rpc("trafico_periodos").then(({ data }) => setPer(data || {})); }, [n]);
+  const addD = (f, k) => { const d = new Date(f + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + k); return d.toISOString().slice(0, 10); };
+  const finMes = f => { const d = new Date(f.slice(0, 7) + "-01T12:00:00Z"); d.setUTCMonth(d.getUTCMonth() + 1); d.setUTCDate(0); return d.toISOString().slice(0, 10); };
+  const maxF = (per && per.max) || "";
+  const H = hasta || maxF;
+  const D = desde || (H ? H.slice(0, 8) + "01" : "");
+  const rangoOk = !D || !H || D <= H;
   useEffect(() => {
     let vivo = true;
     setErr("");
-    sb.rpc("trafico_tabla_v2", fecha ? { p_fecha: fecha } : {}).then(({ data, error }) => {
+    if (!per) return;
+    sb.rpc("trafico_tabla_v2", H ? { p_fecha: H } : {}).then(({ data, error }) => {
       if (!vivo) return;
       if (error) setErr(error.message);
       setFilas(data || []);
     });
     return () => { vivo = false; };
-  }, [n, fecha]);
+  }, [n, H, !!per]);
+  useEffect(() => {
+    let vivo = true;
+    if (!D || !H || !rangoOk) { setHrows([]); return; }
+    setHrows(null);
+    const meses = []; let m = D.slice(0, 8) + "01";
+    while (m <= H) { meses.push(m); m = addD(finMes(m), 1); }
+    Promise.all(meses.map(x => sb.rpc("trafico_historico_v2", { p_mes: x }))).then(rs => {
+      if (!vivo) return;
+      const e = rs.find(r => r.error); if (e) setErr(e.error.message);
+      setHrows(rs.flatMap(r => r.data || []));
+    });
+    return () => { vivo = false; };
+  }, [n, D, H]);
+  const agg = {};
+  if (hrows) {
+    const porEmp = {};
+    hrows.forEach(r => (porEmp[r.company_id] = porEmp[r.company_id] || []).push(r));
+    Object.keys(porEmp).forEach(c => {
+      const rs = porEmp[c].slice().sort((a, b) => a.fecha.localeCompare(b.fecha));
+      let prevE = 0, prevM = ""; const a = { esp: 0, inv: 0, leads: 0, clics: 0 };
+      rs.forEach(r => { const mm = r.fecha.slice(0, 7), e = Number(r.esperado || 0), inc = mm === prevM ? e - prevE : e; prevE = e; prevM = mm;
+        if (r.fecha >= D && r.fecha <= H) { a.esp += inc; a.inv += Number(r.gasto_dia || 0); a.leads += Number(r.leads_dia || 0); a.clics += Number(r.clics_dia || 0); } });
+      agg[c] = a;
+    });
+  }
+  const mesCorrido = !!(D && H && D === H.slice(0, 8) + "01");
   const ok = v => v !== null && v !== undefined && v !== "" && isFinite(Number(v));
   const nf = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 });
   const nf1 = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
@@ -6661,7 +6697,7 @@ function Trafico() {
   const est = id => TRAFICO_ESTADOS.find(e => e.id === id) || { c: "#9B9B9F", o: 9 };
   const ddmm = f => f ? f.slice(8, 10) + "/" + f.slice(5, 7) : "";
   const nomMes = m => { const t = new Date(m.slice(0, 7) + "-15T12:00:00"); const x = t.toLocaleDateString("es-CO", { month: "long", year: "numeric" }); return x.charAt(0).toUpperCase() + x.slice(1); };
-  const todas = filas || [];
+  const todas = (filas || []).map(r => { const a = hrows && agg[r.company_id]; return a ? { ...r, esperado: a.esp, invertido: a.inv, leads_mes: a.leads, clics_mes: a.clics, cpc: a.clics ? a.inv / a.clics : null, ritmo: a.esp ? Math.round(a.inv / a.esp * 1000) / 10 : null } : r; });
   const corte = todas[0] ? todas[0].fecha : null;
   const ultima = todas[0] && todas[0].ultima_corrida;
   let lista = todas.filter(r => (!fEmp || r.company_id === fEmp) && (!fEst || r.estado === fEst));
@@ -6669,6 +6705,7 @@ function Trafico() {
     orden === "invertido" ? Number(b.invertido || 0) - Number(a.invertido || 0) :
     orden === "ritmo_asc" ? (ok(a.ritmo) ? Number(a.ritmo) : 1e9) - (ok(b.ritmo) ? Number(b.ritmo) : 1e9) :
     orden === "ritmo_desc" ? (ok(b.ritmo) ? Number(b.ritmo) : -1) - (ok(a.ritmo) ? Number(a.ritmo) : -1) :
+    orden === "personal" ? traficoPos(a.empresa) - traficoPos(b.empresa) || a.empresa.localeCompare(b.empresa) :
     est(a.estado).o - est(b.estado).o || a.empresa.localeCompare(b.empresa));
   const suma = k => lista.reduce((s, r) => s + (ok(r[k]) ? Number(r[k]) : 0), 0);
   const intervenir = todas.filter(r => !["NORMAL", "EN PAUSA AUTORIZADA"].includes(r.estado)).length;
@@ -6687,30 +6724,37 @@ function Trafico() {
     avisar(data);
     setTimeout(() => setN(x => x + 1), 120000);
   };
-  const cab = ["Empresa", "Estrategia asignada", "Presupuesto mensual autorizado", "Presupuesto diario", "Presupuesto diario – Interacción directa", "Presupuesto diario – Retargeting de interacción", "Presupuesto diario – Alcance", "Presupuesto que se debería haber gastado", "Presupuesto invertido", "Leads del mes", "Leads del día", "Costo por clic", "Ritmo de pauta (%)", "Estado de las campañas"];
+  const cab = ["Empresa", "Estrategia asignada", "Presupuesto mensual autorizado", "Presupuesto diario", "Presupuesto diario – Interacción directa", "Presupuesto diario – Retargeting de interacción", "Presupuesto diario – Alcance", "Presupuesto que se debería haber gastado", "Presupuesto invertido", mesCorrido ? "Leads del mes" : "Leads del período", "Leads del día", "Costo por clic", "Ritmo de pauta (%)", "Estado de las campañas"];
   return React.createElement("div", null,
     React.createElement("div", { className: "pag-cab" },
       React.createElement("div", null,
         React.createElement("h1", null, "🚦 Tráfico"),
         React.createElement("p", null, "Presupuesto autorizado contra inversión real en Meta Ads y leads (conversaciones de WhatsApp iniciadas) por empresa",
-          corte ? " · datos al " + ddmm(corte) + " (día cerrado)" : "",
+          D && H ? " · del " + ddmm(D) + " al " + ddmm(H) + "/" + H.slice(0, 4) : "",
           ultima ? " · última actualización " + new Date(ultima).toLocaleString("es-CO", { timeZone: TZ, day: "2-digit", month: "short", hour: "numeric", minute: "2-digit" }) : "", ".")),
       React.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" } },
         React.createElement("select", { value: fEmp, onChange: e => setFEmp(e.target.value) },
           React.createElement("option", { value: "" }, "Todas las empresas"),
-          todas.slice().sort((a, b) => a.empresa.localeCompare(b.empresa)).map(r => React.createElement("option", { key: r.company_id, value: r.company_id }, r.empresa))),
+          todas.slice().sort((a, b) => traficoPos(a.empresa) - traficoPos(b.empresa) || a.empresa.localeCompare(b.empresa)).map(r => React.createElement("option", { key: r.company_id, value: r.company_id }, r.empresa))),
         React.createElement("select", { value: fEst, onChange: e => setFEst(e.target.value) },
           React.createElement("option", { value: "" }, "Todos los estados"),
           TRAFICO_ESTADOS.map(e => React.createElement("option", { key: e.id, value: e.id }, e.id))),
         React.createElement("div", { className: "sub-tabs", style: { margin: 0 } },
-          [["dia", "Por día"], ["historico", "Histórico del mes"]].map(([id, l]) => React.createElement("button", { key: id, className: "btn chico" + (vista === id ? " on" : ""), onClick: () => setVista(id) }, l))),
-        vista === "dia" ? React.createElement("input", { type: "date", value: fecha || corte || "", min: per && per.min || undefined, max: per && per.max || undefined, title: "Elige el día que quieres ver", onChange: e => setFecha(e.target.value) }) :
-          React.createElement("select", { value: mes || (per && per.meses && per.meses[0]) || "", onChange: e => setMes(e.target.value) },
-            ((per && per.meses) || []).map(m => React.createElement("option", { key: m, value: m }, nomMes(m)))),
-        vista === "dia" && fecha && React.createElement("button", { className: "btn chico", onClick: () => setFecha("") }, "Último día"),
+          [["dia", "Resumen por empresa"], ["historico", "Día por día"]].map(([id, l]) => React.createElement("button", { key: id, className: "btn chico" + (vista === id ? " on" : ""), onClick: () => setVista(id) }, l))),
+        React.createElement("label", { className: "xs muted", style: { display: "flex", alignItems: "center", gap: 4 } }, "Desde",
+          React.createElement("input", { type: "date", value: D, min: per && per.min || undefined, max: maxF || undefined, onChange: e => setDesde(e.target.value) })),
+        React.createElement("label", { className: "xs muted", style: { display: "flex", alignItems: "center", gap: 4 } }, "Hasta",
+          React.createElement("input", { type: "date", value: H, min: per && per.min || undefined, max: maxF || undefined, onChange: e => setHasta(e.target.value) })),
         React.createElement("button", { className: "btn", onClick: pedir }, "↻ Actualizar ahora"))),
+    maxF && H && React.createElement("div", { className: "sub-tabs", style: { margin: "0 0 10px", flexWrap: "wrap" } },
+      (() => { const pm = addD(H.slice(0, 8) + "01", -1); const lim = f => f > maxF ? maxF : f;
+        return [["Ayer", maxF, maxF], ["Últimos 7 días", addD(maxF, -6), maxF], ["1.ª quincena", H.slice(0, 8) + "01", lim(H.slice(0, 8) + "15")],
+          ["2.ª quincena", H.slice(0, 8) + "16", lim(finMes(H))], ["Mes completo", H.slice(0, 8) + "01", lim(finMes(H))], ["Mes anterior", pm.slice(0, 8) + "01", pm]]; })()
+        .map(([l, a, b]) => React.createElement("button", { key: l, className: "btn chico" + (a === D && b === H ? " on" : ""), disabled: a > b, onClick: () => { setDesde(a); setHasta(b); } }, l))),
+    !rangoOk && React.createElement("div", { className: "aviso" }, "La fecha \"Desde\" debe ser anterior o igual a la fecha \"Hasta\"."),
+    per && per.pendientes && per.pendientes.length ? React.createElement("div", { className: "xs muted", style: { marginBottom: 8 } }, "Meses que se están cargando desde Meta: ", per.pendientes.map(nomMes).join(", "), ". Aparecen solos cuando termine la carga.") : null,
     err && React.createElement("div", { className: "aviso" }, "No se pudo leer la información de tráfico: ", err),
-    vista === "historico" ? React.createElement(TraficoHistorico, { mes: mes || (per && per.meses && per.meses[0]) || "", fEmp, pendientes: per && per.pendientes, fmt: { cop, pc, ent, ddmm, chipEst, nomMes }, verDia: f => { setFecha(f); setVista("dia"); } }) :
+    vista === "historico" ? React.createElement(TraficoHistorico, { rows: hrows && hrows.filter(r => r.fecha >= D && r.fecha <= H && (!fEmp || r.company_id === fEmp) && (!fEst || r.estado === fEst)), todos: hrows, D, H, fEmp, fmt: { cop, pc, ent, ddmm, chipEst }, verDia: f => { setDesde(f); setHasta(f); setVista("dia"); } }) :
     filas === null ? React.createElement("div", { className: "cargando" }, React.createElement("div", { className: "spin" }), "Consultando tráfico…") :
     React.createElement(React.Fragment, null,
       React.createElement("div", { className: "grid g4" }, kpis.map(k => React.createElement("div", { key: k.l, className: "kpi", style: { "--c": k.c } },
@@ -6719,9 +6763,9 @@ function Trafico() {
         React.createElement("div", { style: { display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" } },
           React.createElement("h3", { style: { margin: 0 } }, "Pauta por empresa"),
           React.createElement("div", { className: "sub-tabs", style: { margin: 0 } },
-            [["prioridad", "Primero las que necesitan intervención"], ["invertido", "Mayor inversión"], ["ritmo_asc", "Menor ritmo"], ["ritmo_desc", "Mayor ritmo"]].map(([id, l]) =>
+            [["personal", "Orden de empresas"], ["prioridad", "Primero las que necesitan intervención"], ["invertido", "Mayor inversión"], ["ritmo_asc", "Menor ritmo"], ["ritmo_desc", "Mayor ritmo"]].map(([id, l]) =>
               React.createElement("button", { key: id, className: "btn chico" + (orden === id ? " on" : ""), onClick: () => setOrden(id) }, l)))),
-        React.createElement("p", { style: { color: "var(--mut)", fontSize: 12 } }, "Leads del día = día cerrado anterior a la actualización de las 7:00 a. m. Costo por clic = invertido del mes ÷ clics en el enlace del mes (pasa el mouse para ver el del día). Toca una empresa para ver su histórico, sus campañas y el gasto real por componente."),
+        React.createElement("p", { style: { color: "var(--mut)", fontSize: 12 } }, "Lo que se debería haber gastado, invertido, leads, costo por clic y ritmo suman el rango elegido. Presupuesto mensual, presupuestos diarios, leads del día y estado son los de la fecha \"Hasta\". Costo por clic = invertido ÷ clics en el enlace (pasa el mouse para ver el del día). Toca una empresa para ver su histórico, sus campañas y el gasto real por componente."),
         lista.length ? React.createElement("div", { style: { overflowX: "auto" } },
           React.createElement("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: 13 } },
             React.createElement("thead", null, React.createElement("tr", null, cab.map((c, i) => th(c, i >= 2 && i <= 12)))),
@@ -6731,7 +6775,7 @@ function Trafico() {
               td(cop(r.presupuesto_mensual), 1), td(cop(r.presupuesto_diario), 1), td(cop(r.diario_interaccion), 1), td(cop(r.diario_retargeting), 1), td(cop(r.diario_alcance), 1),
               td(cop(r.esperado), 1), td(cop(r.invertido), 1), td(ent(r.leads_mes), 1),
               td(React.createElement("span", { title: "Leads del " + ddmm(r.fecha) }, ent(r.leads_dia), React.createElement("small", { style: { color: "var(--mut)", marginLeft: 4 } }, ddmm(r.fecha))), 1),
-              td(React.createElement("span", { title: "Mes: " + cop(r.cpc) + " (" + ent(r.clics_mes) + " clics en el enlace) · Día " + ddmm(r.fecha) + ": " + cop(r.cpc_dia) }, cop(r.cpc)), 1),
+              td(React.createElement("span", { title: "Rango: " + cop(r.cpc) + " (" + ent(r.clics_mes) + " clics en el enlace) · Día " + ddmm(r.fecha) + ": " + cop(r.cpc_dia) }, cop(r.cpc)), 1),
               td(pc(r.ritmo), 1, { color: est(r.estado).c, fontWeight: 600 }),
               td(React.createElement("span", null, chipEst(r.estado, r.estado_detalle), r.estado_detalle && React.createElement("div", { className: "xs muted", style: { whiteSpace: "normal", maxWidth: 260 } }, r.estado_detalle)))))),
             React.createElement("tfoot", null, React.createElement("tr", { style: { fontWeight: 700 } },
@@ -6809,53 +6853,45 @@ function TraficoDetalle({ fila, esAdmin, avisar, onClose, fmt }) {
           c.componente_origen === "manual" && React.createElement("small", { className: "muted", style: { marginLeft: 4 } }, "(manual)"))))))) :
     React.createElement("div", { className: "vacio" }, "Sin campañas con gasto este mes."));
 }
-function TraficoHistorico({ mes, fEmp, pendientes, fmt, verDia }) {
-  const { cop, pc, ent, ddmm, chipEst, nomMes } = fmt;
-  const [rows, setRows] = useState(null);
-  const [err, setErr] = useState("");
-  useEffect(() => {
-    let vivo = true; setRows(null); setErr("");
-    if (!mes) { setRows([]); return; }
-    sb.rpc("trafico_historico_v2", { p_mes: mes, p_company: fEmp || null }).then(({ data, error }) => { if (!vivo) return; if (error) setErr(error.message); setRows(data || []); });
-    return () => { vivo = false; };
-  }, [mes, fEmp]);
+function TraficoHistorico({ rows, todos, D, H, fEmp, fmt, verDia }) {
+  const { cop, pc, ent, ddmm, chipEst } = fmt;
   const num = v => Number(v || 0);
+  const prev = {}, inc = {};
+  (todos || []).slice().sort((a, b) => a.fecha.localeCompare(b.fecha)).forEach(r => { const k = r.company_id + r.fecha.slice(0, 7); inc[r.company_id + r.fecha] = num(r.esperado) - (prev[k] || 0); prev[k] = num(r.esperado); });
   const dias = {};
-  (rows || []).forEach(r => { const d = dias[r.fecha] || (dias[r.fecha] = { fecha: r.fecha, n: 0, pres: 0, diario: 0, esp: 0, inv: 0, gd: 0, lm: 0, ld: 0, cm: 0, cd: 0, estado: r.estado, det: r.estado_detalle, malas: 0 });
-    d.n++; d.pres += num(r.presupuesto_mensual); d.diario += num(r.presupuesto_diario); d.esp += num(r.esperado); d.inv += num(r.invertido); d.gd += num(r.gasto_dia);
-    d.lm += num(r.leads_mes); d.ld += num(r.leads_dia); d.cm += num(r.clics_mes); d.cd += num(r.clics_dia);
+  (rows || []).forEach(r => { const d = dias[r.fecha] || (dias[r.fecha] = { fecha: r.fecha, n: 0, diario: 0, espD: 0, gd: 0, ld: 0, cd: 0, estado: r.estado, det: r.estado_detalle, malas: 0 });
+    d.n++; d.diario += num(r.presupuesto_diario); d.espD += inc[r.company_id + r.fecha] || 0; d.gd += num(r.gasto_dia); d.ld += num(r.leads_dia); d.cd += num(r.clics_dia);
     if (!["NORMAL", "EN PAUSA AUTORIZADA"].includes(r.estado)) d.malas++; });
-  const lista = Object.values(dias).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  const lista = Object.values(dias).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  let aE = 0, aI = 0, aL = 0, aC = 0;
+  lista.forEach(d => { aE += d.espD; aI += d.gd; aL += d.ld; aC += d.cd; d.esp = aE; d.inv = aI; d.lm = aL; d.cm = aC; });
   const una = !!fEmp;
-  const ult = lista[0];
+  const ult = lista[lista.length - 1];
   const maxV = Math.max(1, ...lista.map(d => Math.max(d.inv, d.esp)));
   const cel = { padding: "6px 8px", borderBottom: "1px solid var(--bd)", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" };
-  const cab = ["Fecha", "Presupuesto diario", "Presupuesto que se debería haber gastado", "Presupuesto invertido", "Gasto del día", "Leads del día", "Leads del mes", "Clics del día", "Costo por clic del día", "Costo por clic del mes", "Ritmo de pauta (%)", una ? "Estado de las campañas" : "Empresas que necesitan intervención"];
-  return React.createElement(React.Fragment, null,
-    err && React.createElement("div", { className: "aviso" }, "No se pudo leer el histórico: ", err),
-    pendientes && pendientes.length ? React.createElement("div", { className: "aviso" }, "Meses que se están cargando desde Meta: ", pendientes.map(nomMes).join(", "), ". Aparecen aquí solos cuando termine la carga.") : null,
-    rows === null ? React.createElement("div", { className: "cargando" }, React.createElement("div", { className: "spin" }), "Consultando histórico…") :
-    !lista.length ? React.createElement("div", { className: "card seccion" }, React.createElement("div", { className: "vacio" }, "No hay datos para ese mes.")) :
+  const cab = ["Fecha", "Presupuesto diario", "Presupuesto que se debería haber gastado (acumulado)", "Presupuesto invertido (acumulado)", "Gasto del día", "Leads del día", "Leads acumulados", "Clics del día", "Costo por clic del día", "Costo por clic acumulado", "Ritmo de pauta (%)", una ? "Estado de las campañas" : "Empresas que necesitan intervención"];
+  return rows === null ? React.createElement("div", { className: "cargando" }, React.createElement("div", { className: "spin" }), "Consultando histórico…") :
+    !lista.length ? React.createElement("div", { className: "card seccion" }, React.createElement("div", { className: "vacio" }, "No hay datos para esas fechas.")) :
     React.createElement(React.Fragment, null,
       React.createElement("div", { className: "grid g4" }, [
-        { l: "Presupuesto mensual autorizado", v: cop(ult.pres), c: "#8B5CF6" },
-        { l: "Invertido al " + ddmm(ult.fecha), v: cop(ult.inv), c: "#5B9BF5" },
-        { l: "Leads del mes", v: ent(ult.lm), c: "#4CAF7D" },
-        { l: "Costo por clic del mes", v: ult.cm ? cop(ult.inv / ult.cm) : "—", c: "#F2B84B" }
+        { l: "Se debería haber gastado del " + ddmm(D) + " al " + ddmm(ult.fecha), v: cop(ult.esp), c: "#8B5CF6" },
+        { l: "Invertido del " + ddmm(D) + " al " + ddmm(ult.fecha), v: cop(ult.inv), c: "#5B9BF5" },
+        { l: "Leads del período", v: ent(ult.lm), c: "#4CAF7D" },
+        { l: "Costo por clic del período", v: ult.cm ? cop(ult.inv / ult.cm) : "—", c: "#F2B84B" }
       ].map(k => React.createElement("div", { key: k.l, className: "kpi", style: { "--c": k.c } }, React.createElement("div", { className: "v" }, k.v), React.createElement("div", { className: "l" }, k.l)))),
       React.createElement("div", { className: "card seccion" },
-        React.createElement("h3", null, "Histórico día por día · " + nomMes(mes) + (una && rows[0] ? " · " + rows[0].empresa : " · todas las empresas")),
+        React.createElement("h3", null, "Día por día · del " + ddmm(D) + " al " + ddmm(H) + (una && rows[0] ? " · " + rows[0].empresa : " · todas las empresas")),
         React.createElement("div", { style: { display: "flex", alignItems: "flex-end", gap: 3, height: 120, padding: "6px 0", borderBottom: "1px solid var(--bd)" } },
-          lista.slice().reverse().map(d => React.createElement("div", { key: d.fecha, title: ddmm(d.fecha) + ": invertido " + cop(d.inv) + " · debería " + cop(d.esp), style: { flex: 1, position: "relative", height: "100%", display: "flex", alignItems: "flex-end" } },
+          lista.map(d => React.createElement("div", { key: d.fecha, title: ddmm(d.fecha) + ": invertido " + cop(d.inv) + " · debería " + cop(d.esp), style: { flex: 1, position: "relative", height: "100%", display: "flex", alignItems: "flex-end" } },
             React.createElement("div", { style: { width: "100%", height: d.inv / maxV * 100 + "%", background: "#5B9BF5", borderRadius: "3px 3px 0 0" } }),
             React.createElement("div", { style: { position: "absolute", left: 0, right: 0, bottom: d.esp / maxV * 100 + "%", height: 2, background: "var(--tx)", opacity: .7 } })))),
-        React.createElement("p", { className: "xs muted" }, "Barras: invertido acumulado · Línea: lo que se debería haber gastado a esa fecha. Toca un día para ver la tabla completa de ese día por empresa."),
+        React.createElement("p", { className: "xs muted" }, "Barras: invertido acumulado desde la fecha \"Desde\" · Línea: lo que se debería haber gastado en ese mismo tramo. Toca un día para ver la tabla por empresa de ese día."),
         React.createElement("div", { style: { overflowX: "auto" } }, React.createElement("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: 13 } },
           React.createElement("thead", null, React.createElement("tr", null, cab.map((h, i) => React.createElement("th", { key: h, style: { ...cel, textAlign: i && i < 11 ? "right" : "left", color: "var(--mut)", fontSize: 12 } }, h)))),
-          React.createElement("tbody", null, lista.map(d => React.createElement("tr", { key: d.fecha, style: { cursor: "pointer" }, onClick: () => verDia(d.fecha) },
+          React.createElement("tbody", null, lista.slice().reverse().map(d => React.createElement("tr", { key: d.fecha, style: { cursor: "pointer" }, onClick: () => verDia(d.fecha) },
             React.createElement("td", { style: cel }, React.createElement("b", null, ddmm(d.fecha))),
             [cop(d.diario), cop(d.esp), cop(d.inv), cop(d.gd), ent(d.ld), ent(d.lm), ent(d.cd), d.cd ? cop(d.gd / d.cd) : "—", d.cm ? cop(d.inv / d.cm) : "—", d.esp ? pc(d.inv / d.esp * 100) : "—"].map((v, i) => React.createElement("td", { key: i, style: { ...cel, textAlign: "right" } }, v)),
-            React.createElement("td", { style: cel }, una ? chipEst(d.estado, d.det) : (d.malas ? d.malas + " de " + d.n : "Ninguna"))))))))));
+            React.createElement("td", { style: cel }, una ? chipEst(d.estado, d.det) : (d.malas ? d.malas + " de " + d.n : "Ninguna")))))))));
 }
 function TraficoConfig({ esAdmin, avisar, alCambiar }) {
   const [cfg, setCfg] = useState(null);
