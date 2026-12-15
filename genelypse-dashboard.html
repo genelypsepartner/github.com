@@ -6638,10 +6638,14 @@ function Trafico() {
   const [det, setDet] = useState(null);
   const [verConfig, setVerConfig] = useState(false);
   const [n, setN] = useState(0);
+  const [vista, setVista] = useState("dia");
+  const [mes, setMes] = useState("");
+  const [per, setPer] = useState(null);
+  useEffect(() => { sb.rpc("trafico_periodos").then(({ data }) => setPer(data || null)); }, [n]);
   useEffect(() => {
     let vivo = true;
     setErr("");
-    sb.rpc("trafico_tabla", fecha ? { p_fecha: fecha } : {}).then(({ data, error }) => {
+    sb.rpc("trafico_tabla_v2", fecha ? { p_fecha: fecha } : {}).then(({ data, error }) => {
       if (!vivo) return;
       if (error) setErr(error.message);
       setFilas(data || []);
@@ -6656,6 +6660,7 @@ function Trafico() {
   const ent = v => ok(v) ? nf.format(Number(v)) : "—";
   const est = id => TRAFICO_ESTADOS.find(e => e.id === id) || { c: "#9B9B9F", o: 9 };
   const ddmm = f => f ? f.slice(8, 10) + "/" + f.slice(5, 7) : "";
+  const nomMes = m => { const t = new Date(m.slice(0, 7) + "-15T12:00:00"); const x = t.toLocaleDateString("es-CO", { month: "long", year: "numeric" }); return x.charAt(0).toUpperCase() + x.slice(1); };
   const todas = filas || [];
   const corte = todas[0] ? todas[0].fecha : null;
   const ultima = todas[0] && todas[0].ultima_corrida;
@@ -6682,7 +6687,7 @@ function Trafico() {
     avisar(data);
     setTimeout(() => setN(x => x + 1), 120000);
   };
-  const cab = ["Empresa", "Estrategia asignada", "Presupuesto mensual autorizado", "Presupuesto diario", "Presupuesto diario – Interacción directa", "Presupuesto diario – Retargeting de interacción", "Presupuesto diario – Alcance", "Presupuesto que se debería haber gastado", "Presupuesto invertido", "Leads del mes", "Leads del día", "Ritmo de pauta (%)", "Estado de las campañas"];
+  const cab = ["Empresa", "Estrategia asignada", "Presupuesto mensual autorizado", "Presupuesto diario", "Presupuesto diario – Interacción directa", "Presupuesto diario – Retargeting de interacción", "Presupuesto diario – Alcance", "Presupuesto que se debería haber gastado", "Presupuesto invertido", "Leads del mes", "Leads del día", "Costo por clic", "Ritmo de pauta (%)", "Estado de las campañas"];
   return React.createElement("div", null,
     React.createElement("div", { className: "pag-cab" },
       React.createElement("div", null,
@@ -6697,10 +6702,15 @@ function Trafico() {
         React.createElement("select", { value: fEst, onChange: e => setFEst(e.target.value) },
           React.createElement("option", { value: "" }, "Todos los estados"),
           TRAFICO_ESTADOS.map(e => React.createElement("option", { key: e.id, value: e.id }, e.id))),
-        React.createElement("input", { type: "date", value: fecha, title: "Ver la tabla de un día anterior", onChange: e => setFecha(e.target.value) }),
-        fecha && React.createElement("button", { className: "btn chico", onClick: () => setFecha("") }, "Hoy"),
+        React.createElement("div", { className: "sub-tabs", style: { margin: 0 } },
+          [["dia", "Por día"], ["historico", "Histórico del mes"]].map(([id, l]) => React.createElement("button", { key: id, className: "btn chico" + (vista === id ? " on" : ""), onClick: () => setVista(id) }, l))),
+        vista === "dia" ? React.createElement("input", { type: "date", value: fecha || corte || "", min: per && per.min || undefined, max: per && per.max || undefined, title: "Elige el día que quieres ver", onChange: e => setFecha(e.target.value) }) :
+          React.createElement("select", { value: mes || (per && per.meses && per.meses[0]) || "", onChange: e => setMes(e.target.value) },
+            ((per && per.meses) || []).map(m => React.createElement("option", { key: m, value: m }, nomMes(m)))),
+        vista === "dia" && fecha && React.createElement("button", { className: "btn chico", onClick: () => setFecha("") }, "Último día"),
         React.createElement("button", { className: "btn", onClick: pedir }, "↻ Actualizar ahora"))),
     err && React.createElement("div", { className: "aviso" }, "No se pudo leer la información de tráfico: ", err),
+    vista === "historico" ? React.createElement(TraficoHistorico, { mes: mes || (per && per.meses && per.meses[0]) || "", fEmp, pendientes: per && per.pendientes, fmt: { cop, pc, ent, ddmm, chipEst, nomMes }, verDia: f => { setFecha(f); setVista("dia"); } }) :
     filas === null ? React.createElement("div", { className: "cargando" }, React.createElement("div", { className: "spin" }), "Consultando tráfico…") :
     React.createElement(React.Fragment, null,
       React.createElement("div", { className: "grid g4" }, kpis.map(k => React.createElement("div", { key: k.l, className: "kpi", style: { "--c": k.c } },
@@ -6711,21 +6721,23 @@ function Trafico() {
           React.createElement("div", { className: "sub-tabs", style: { margin: 0 } },
             [["prioridad", "Primero las que necesitan intervención"], ["invertido", "Mayor inversión"], ["ritmo_asc", "Menor ritmo"], ["ritmo_desc", "Mayor ritmo"]].map(([id, l]) =>
               React.createElement("button", { key: id, className: "btn chico" + (orden === id ? " on" : ""), onClick: () => setOrden(id) }, l)))),
-        React.createElement("p", { style: { color: "var(--mut)", fontSize: 12 } }, "Leads del día = día cerrado anterior a la actualización de las 7:00 a. m. Toca una empresa para ver su histórico, sus campañas y el gasto real por componente."),
+        React.createElement("p", { style: { color: "var(--mut)", fontSize: 12 } }, "Leads del día = día cerrado anterior a la actualización de las 7:00 a. m. Costo por clic = invertido del mes ÷ clics en el enlace del mes (pasa el mouse para ver el del día). Toca una empresa para ver su histórico, sus campañas y el gasto real por componente."),
         lista.length ? React.createElement("div", { style: { overflowX: "auto" } },
           React.createElement("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: 13 } },
-            React.createElement("thead", null, React.createElement("tr", null, cab.map((c, i) => th(c, i >= 2 && i <= 11)))),
+            React.createElement("thead", null, React.createElement("tr", null, cab.map((c, i) => th(c, i >= 2 && i <= 12)))),
             React.createElement("tbody", null, lista.map(r => React.createElement("tr", { key: r.company_id, style: { cursor: "pointer" }, onClick: () => setDet(r) },
               td(React.createElement("span", null, React.createElement("i", { style: { display: "inline-block", width: 9, height: 9, borderRadius: 9, marginRight: 6, background: est(r.estado).c } }), React.createElement("b", null, r.empresa))),
               td(r.estrategia ? r.estrategia + " (" + nf.format(r.pct_interaccion) + "/" + nf.format(r.pct_retargeting) + "/" + nf.format(r.pct_alcance) + ")" : "—"),
               td(cop(r.presupuesto_mensual), 1), td(cop(r.presupuesto_diario), 1), td(cop(r.diario_interaccion), 1), td(cop(r.diario_retargeting), 1), td(cop(r.diario_alcance), 1),
               td(cop(r.esperado), 1), td(cop(r.invertido), 1), td(ent(r.leads_mes), 1),
               td(React.createElement("span", { title: "Leads del " + ddmm(r.fecha) }, ent(r.leads_dia), React.createElement("small", { style: { color: "var(--mut)", marginLeft: 4 } }, ddmm(r.fecha))), 1),
+              td(React.createElement("span", { title: "Mes: " + cop(r.cpc) + " (" + ent(r.clics_mes) + " clics en el enlace) · Día " + ddmm(r.fecha) + ": " + cop(r.cpc_dia) }, cop(r.cpc)), 1),
               td(pc(r.ritmo), 1, { color: est(r.estado).c, fontWeight: 600 }),
               td(React.createElement("span", null, chipEst(r.estado, r.estado_detalle), r.estado_detalle && React.createElement("div", { className: "xs muted", style: { whiteSpace: "normal", maxWidth: 260 } }, r.estado_detalle)))))),
             React.createElement("tfoot", null, React.createElement("tr", { style: { fontWeight: 700 } },
               td("Total"), td(""), td(cop(suma("presupuesto_mensual")), 1), td(cop(suma("presupuesto_diario")), 1), td(cop(suma("diario_interaccion")), 1), td(cop(suma("diario_retargeting")), 1), td(cop(suma("diario_alcance")), 1),
               td(cop(suma("esperado")), 1), td(cop(suma("invertido")), 1), td(ent(suma("leads_mes")), 1), td(ent(suma("leads_dia")), 1),
+              td(suma("clics_mes") ? cop(suma("invertido") / suma("clics_mes")) : "—", 1),
               td(suma("esperado") ? pc(suma("invertido") / suma("esperado") * 100) : "—", 1), td(""))))) :
           React.createElement("div", { className: "vacio" }, todas.length ? "Ninguna empresa coincide con los filtros." : "Todavía no hay datos de tráfico. La primera actualización corre a las 7:00 a. m.")),
       React.createElement("div", { className: "card seccion" },
@@ -6745,7 +6757,7 @@ function TraficoDetalle({ fila, esAdmin, avisar, onClose, fmt }) {
   const [camp, setCamp] = useState(null);
   const [n, setN] = useState(0);
   useEffect(() => {
-    sb.rpc("trafico_historico", { p_company: fila.company_id }).then(({ data }) => setHist(data || []));
+    sb.rpc("trafico_historico_v2", { p_company: fila.company_id, p_mes: fila.fecha }).then(({ data }) => setHist(data || []));
     sb.rpc("trafico_campanas", { p_company: fila.company_id }).then(({ data }) => setCamp(data || []));
   }, [n]);
   const tot = ["gasto_interaccion", "gasto_retargeting", "gasto_alcance", "gasto_otro"].reduce((s, k) => s + Number(fila[k] || 0), 0);
@@ -6776,10 +6788,10 @@ function TraficoDetalle({ fila, esAdmin, avisar, onClose, fmt }) {
           React.createElement("div", { style: { position: "absolute", left: 0, right: 0, bottom: Number(h.esperado || 0) / maxV * 100 + "%", height: 2, background: "var(--tx)", opacity: .7 } })))),
       React.createElement("p", { className: "xs muted" }, "Barras: invertido acumulado · Línea: lo que se debería haber gastado a esa fecha."),
       React.createElement("div", { style: { overflowX: "auto", maxHeight: 260 } }, React.createElement("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: 12 } },
-        React.createElement("thead", null, React.createElement("tr", null, ["Fecha", "Autorizado", "Esperado", "Invertido", "Gasto del día", "Leads del mes", "Leads del día", "Ritmo", "Estado"].map((h, i) => React.createElement("th", { key: h, style: { ...cel, textAlign: i && i < 8 ? "right" : "left", color: "var(--mut)" } }, h)))),
+        React.createElement("thead", null, React.createElement("tr", null, ["Fecha", "Autorizado", "Esperado", "Invertido", "Gasto del día", "Leads del mes", "Leads del día", "Costo por clic del día", "Ritmo", "Estado"].map((h, i) => React.createElement("th", { key: h, style: { ...cel, textAlign: i && i < 9 ? "right" : "left", color: "var(--mut)" } }, h)))),
         React.createElement("tbody", null, hist.slice().reverse().map(h => React.createElement("tr", { key: h.fecha },
           React.createElement("td", { style: cel }, ddmm(h.fecha)),
-          [cop(h.presupuesto_mensual), cop(h.esperado), cop(h.invertido), cop(h.gasto_dia), ent(h.leads_mes), ent(h.leads_dia), pc(h.ritmo)].map((v, i) => React.createElement("td", { key: i, style: { ...cel, textAlign: "right" } }, v)),
+          [cop(h.presupuesto_mensual), cop(h.esperado), cop(h.invertido), cop(h.gasto_dia), ent(h.leads_mes), ent(h.leads_dia), cop(h.cpc_dia), pc(h.ritmo)].map((v, i) => React.createElement("td", { key: i, style: { ...cel, textAlign: "right" } }, v)),
           React.createElement("td", { style: cel }, chipEst(h.estado, h.estado_detalle)))))))) :
     React.createElement("div", { className: "vacio" }, "Sin histórico todavía."),
     React.createElement("h4", { style: { marginTop: 14 } }, "Campañas del mes"),
@@ -6796,6 +6808,54 @@ function TraficoDetalle({ fila, esAdmin, avisar, onClose, fmt }) {
         React.createElement("td", { style: cel }, esAdmin ? React.createElement("select", { value: c.componente, onChange: e => cambiarComp(c, e.target.value) }, TRAFICO_COMP.map(([v, l]) => React.createElement("option", { key: v, value: v }, l))) : (TRAFICO_COMP.find(x => x[0] === c.componente) || [, c.componente])[1],
           c.componente_origen === "manual" && React.createElement("small", { className: "muted", style: { marginLeft: 4 } }, "(manual)"))))))) :
     React.createElement("div", { className: "vacio" }, "Sin campañas con gasto este mes."));
+}
+function TraficoHistorico({ mes, fEmp, pendientes, fmt, verDia }) {
+  const { cop, pc, ent, ddmm, chipEst, nomMes } = fmt;
+  const [rows, setRows] = useState(null);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    let vivo = true; setRows(null); setErr("");
+    if (!mes) { setRows([]); return; }
+    sb.rpc("trafico_historico_v2", { p_mes: mes, p_company: fEmp || null }).then(({ data, error }) => { if (!vivo) return; if (error) setErr(error.message); setRows(data || []); });
+    return () => { vivo = false; };
+  }, [mes, fEmp]);
+  const num = v => Number(v || 0);
+  const dias = {};
+  (rows || []).forEach(r => { const d = dias[r.fecha] || (dias[r.fecha] = { fecha: r.fecha, n: 0, pres: 0, diario: 0, esp: 0, inv: 0, gd: 0, lm: 0, ld: 0, cm: 0, cd: 0, estado: r.estado, det: r.estado_detalle, malas: 0 });
+    d.n++; d.pres += num(r.presupuesto_mensual); d.diario += num(r.presupuesto_diario); d.esp += num(r.esperado); d.inv += num(r.invertido); d.gd += num(r.gasto_dia);
+    d.lm += num(r.leads_mes); d.ld += num(r.leads_dia); d.cm += num(r.clics_mes); d.cd += num(r.clics_dia);
+    if (!["NORMAL", "EN PAUSA AUTORIZADA"].includes(r.estado)) d.malas++; });
+  const lista = Object.values(dias).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  const una = !!fEmp;
+  const ult = lista[0];
+  const maxV = Math.max(1, ...lista.map(d => Math.max(d.inv, d.esp)));
+  const cel = { padding: "6px 8px", borderBottom: "1px solid var(--bd)", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" };
+  const cab = ["Fecha", "Presupuesto diario", "Presupuesto que se debería haber gastado", "Presupuesto invertido", "Gasto del día", "Leads del día", "Leads del mes", "Clics del día", "Costo por clic del día", "Costo por clic del mes", "Ritmo de pauta (%)", una ? "Estado de las campañas" : "Empresas que necesitan intervención"];
+  return React.createElement(React.Fragment, null,
+    err && React.createElement("div", { className: "aviso" }, "No se pudo leer el histórico: ", err),
+    pendientes && pendientes.length ? React.createElement("div", { className: "aviso" }, "Meses que se están cargando desde Meta: ", pendientes.map(nomMes).join(", "), ". Aparecen aquí solos cuando termine la carga.") : null,
+    rows === null ? React.createElement("div", { className: "cargando" }, React.createElement("div", { className: "spin" }), "Consultando histórico…") :
+    !lista.length ? React.createElement("div", { className: "card seccion" }, React.createElement("div", { className: "vacio" }, "No hay datos para ese mes.")) :
+    React.createElement(React.Fragment, null,
+      React.createElement("div", { className: "grid g4" }, [
+        { l: "Presupuesto mensual autorizado", v: cop(ult.pres), c: "#8B5CF6" },
+        { l: "Invertido al " + ddmm(ult.fecha), v: cop(ult.inv), c: "#5B9BF5" },
+        { l: "Leads del mes", v: ent(ult.lm), c: "#4CAF7D" },
+        { l: "Costo por clic del mes", v: ult.cm ? cop(ult.inv / ult.cm) : "—", c: "#F2B84B" }
+      ].map(k => React.createElement("div", { key: k.l, className: "kpi", style: { "--c": k.c } }, React.createElement("div", { className: "v" }, k.v), React.createElement("div", { className: "l" }, k.l)))),
+      React.createElement("div", { className: "card seccion" },
+        React.createElement("h3", null, "Histórico día por día · " + nomMes(mes) + (una && rows[0] ? " · " + rows[0].empresa : " · todas las empresas")),
+        React.createElement("div", { style: { display: "flex", alignItems: "flex-end", gap: 3, height: 120, padding: "6px 0", borderBottom: "1px solid var(--bd)" } },
+          lista.slice().reverse().map(d => React.createElement("div", { key: d.fecha, title: ddmm(d.fecha) + ": invertido " + cop(d.inv) + " · debería " + cop(d.esp), style: { flex: 1, position: "relative", height: "100%", display: "flex", alignItems: "flex-end" } },
+            React.createElement("div", { style: { width: "100%", height: d.inv / maxV * 100 + "%", background: "#5B9BF5", borderRadius: "3px 3px 0 0" } }),
+            React.createElement("div", { style: { position: "absolute", left: 0, right: 0, bottom: d.esp / maxV * 100 + "%", height: 2, background: "var(--tx)", opacity: .7 } })))),
+        React.createElement("p", { className: "xs muted" }, "Barras: invertido acumulado · Línea: lo que se debería haber gastado a esa fecha. Toca un día para ver la tabla completa de ese día por empresa."),
+        React.createElement("div", { style: { overflowX: "auto" } }, React.createElement("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: 13 } },
+          React.createElement("thead", null, React.createElement("tr", null, cab.map((h, i) => React.createElement("th", { key: h, style: { ...cel, textAlign: i && i < 11 ? "right" : "left", color: "var(--mut)", fontSize: 12 } }, h)))),
+          React.createElement("tbody", null, lista.map(d => React.createElement("tr", { key: d.fecha, style: { cursor: "pointer" }, onClick: () => verDia(d.fecha) },
+            React.createElement("td", { style: cel }, React.createElement("b", null, ddmm(d.fecha))),
+            [cop(d.diario), cop(d.esp), cop(d.inv), cop(d.gd), ent(d.ld), ent(d.lm), ent(d.cd), d.cd ? cop(d.gd / d.cd) : "—", d.cm ? cop(d.inv / d.cm) : "—", d.esp ? pc(d.inv / d.esp * 100) : "—"].map((v, i) => React.createElement("td", { key: i, style: { ...cel, textAlign: "right" } }, v)),
+            React.createElement("td", { style: cel }, una ? chipEst(d.estado, d.det) : (d.malas ? d.malas + " de " + d.n : "Ninguna"))))))))));
 }
 function TraficoConfig({ esAdmin, avisar, alCambiar }) {
   const [cfg, setCfg] = useState(null);
