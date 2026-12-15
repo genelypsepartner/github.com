@@ -18,13 +18,12 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:7px 8px;
 .pill{font-size:11px;padding:2px 8px;border-radius:99px;background:#262b36;color:var(--mu)}.pill.ok{background:#16351f;color:var(--ok)}.pill.wa{background:#3a2f12;color:var(--wa)}
 .mono{font-family:ui-monospace,Menlo,monospace;font-size:12px}.r{text-align:right}.mu{color:var(--mu)}
 .ang{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
-.hide{display:none}.note{border-left:3px solid var(--wa);padding:8px 12px;background:#1d1a12;border-radius:6px;margin-top:10px}
+.log{font-size:12px;color:var(--mu)}.hide{display:none!important}.note{border-left:3px solid var(--wa);padding:8px 12px;background:#1d1a12;border-radius:6px;margin-top:10px}
 .bar{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
-#login{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:9}
-#login .card{width:320px;display:grid;gap:10px}.log{font-size:12px;color:var(--mu)}
+
 .embebido body{background:transparent}.embebido header{position:static;background:transparent;padding:0 0 12px}.embebido header h1{display:none}.embebido main{padding:0;max-width:none}
 </style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script></head><body>
-<div id="login" class="hide"><form class="card" id="lf"><h2>Entrar</h2><input id="lu" type="email" placeholder="Correo" required><input id="lp" type="password" placeholder="Contraseña" required><button>Entrar</button><div id="le" class="log"></div></form></div>
+
 <header>
  <h1>Brief de campañas</h1>
  <select id="esc"></select>
@@ -78,8 +77,8 @@ let DATA={},ROWS={};
 const ESTADOS={borrador:['Borrador','wa'],aprobado:['Aprobado','ok'],subir_solicitado:['Subida a Meta solicitada','wa'],subido_pausado:['En Meta (pausado)','ok'],error:['Error al subir','']};
 const $=id=>document.getElementById(id),fmt=n=>'$'+Math.round(n).toLocaleString('es-CO');
 let cur=null;
-async function ini(){const {data:{session}}=await sb.auth.getSession();if(!session){if(PADRE){$('msg').textContent='Inicia sesión en el panel para ver el brief.';return}$('login').classList.remove('hide');return}
- $('login').classList.add('hide');const {data,error}=await sb.from('meta_briefs').select('*').order('empresa');if(error){$('msg').textContent='Error: '+error.message;return}
+async function ini(){const {data:{session}}=await sb.auth.getSession();if(!session){if(PADRE){$('msg').textContent='Inicia sesión en el panel para ver el brief.';return}location.replace('./');return}
+ const {data,error}=await sb.from('meta_briefs').select('*').order('empresa');if(error){$('msg').textContent='Error: '+error.message;return}
  data.forEach(r=>{ROWS[r.id]=r;DATA[r.id]=Object.assign({empresa:r.empresa,ciudad:r.ciudad},r.datos)});cur=data[0]&&data[0].id;if(!cur){$('msg').textContent='Sin briefs';return}
  $('esc').innerHTML=Object.keys(DATA).map(k=>`<option value="${k}">${DATA[k].empresa} · ${DATA[k].ciudad}</option>`).join('');load()}
 function load(){const d=DATA[cur];$('tpl').value=d.tpl;['aut','inv','dact','dcur'].forEach(k=>$(k).value=d[k]);render()}
@@ -112,7 +111,6 @@ async function guardar(estado,nota){const d=DATA[cur],R=ROWS[cur];const {empresa
 $('guardar').onclick=()=>guardar(null,'Cambios guardados');
 $('aprobar').onclick=()=>guardar('aprobado','Estrategia aprobada');
 $('subir').onclick=()=>{if(confirm('¿Pedir al agente que cree todo en Meta en PAUSA? Nada se activa solo.'))guardar('subir_solicitado','Subida a Meta solicitada')};
-$('lf').onsubmit=async e=>{e.preventDefault();const {error}=await sb.auth.signInWithPassword({email:$('lu').value,password:$('lp').value});if(error){$('le').textContent=error.message;return}ini()};
 $('exp').onclick=()=>{const b=new Blob([JSON.stringify(DATA[cur],null,1)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=cur+'-brief.json';a.click()};
 document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>{document.querySelectorAll('nav a').forEach(x=>x.classList.toggle('on',x===a));['estr','ang','pub','res'].forEach(t=>$('t-'+t).classList.toggle('hide',t!==a.dataset.t))});
 ini();
