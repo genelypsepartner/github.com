@@ -53,9 +53,12 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:7px 8px;
 <section id="t-ang" class="hide">
  <div class="card"><h2>Ángulos priorizados</h2><div class="k">Orden según leads atribuidos en Kommo (últimos 30 días). El agente propone y tú apruebas.</div><div id="angs"></div></div>
  <div class="card" style="margin-top:14px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Videos e imágenes de la cuenta publicitaria</h2><button class="sec" id="refv">Actualizar</button></div><div class="k">Se leen solos cada mañana. Pulsa "+ INTERACCION DIRECTO", "+ RTG INTERACCION" o "+ ALCANCE" en cada uno que quieras usar (va a ese conjunto); luego escribe su texto en "Anuncios".</div><div class="bar" style="margin-top:8px;align-items:center"><span id="vfil"></span><input id="vq" placeholder="Buscar por nombre" style="width:220px"></div><table style="margin-top:8px"><thead><tr><th></th><th>Nombre</th><th>Usado en</th><th>Agregar a</th></tr></thead><tbody id="vidsT"></tbody></table></div>
- <div class="card" style="margin-top:14px"><h2>Anuncios</h2><div class="k">Edita el texto y el título antes de subir. Los que ya están en Meta no se vuelven a subir.</div><table><thead><tr><th>Nombre</th><th>Campaña</th><th>Texto principal</th><th>Título</th><th>Estado</th><th></th></tr></thead><tbody id="adsT"></tbody></table><div class="bar"><button class="sec" id="guardar2">Guardar anuncios</button><span class="log" style="align-self:center">Para subirlos, vuelve a Estrategia y pulsa "Subir a Meta en pausa".</span></div></div>
+ <div class="card" style="margin-top:14px"><h2>Datos para los copys</h2><div class="k">Con esto se llenan las variables de los copys base de esta empresa.</div><div class="grid g4" style="margin-top:8px">
+  <label class="k">Nombre de la empresa<br><input id="v_nombre" style="width:100%"></label><label class="k">Ciudad<br><input id="v_ciudad" style="width:100%"></label>
+  <label class="k">Valor del ahorro (contado)<br><input id="v_ahorro" placeholder="Ej: $200.000" style="width:100%"></label><label class="k">Fecha fin del concurso<br><input id="v_fecha" placeholder="Ej: 31 de diciembre" style="width:100%"></label></div></div>
+ <div class="card" style="margin-top:14px"><h2>Anuncios</h2><div class="k">Edita el texto y el título antes de subir. Los que ya están en Meta no se vuelven a subir.</div><table><thead><tr><th>Nombre</th><th>Campaña</th><th>Copy base</th><th>Texto principal</th><th>Título</th><th>Estado</th><th></th></tr></thead><tbody id="adsT"></tbody></table><div class="bar"><button class="sec" id="guardar2">Guardar anuncios</button><span class="log" style="align-self:center">Para subirlos, vuelve a Estrategia y pulsa "Subir a Meta en pausa".</span></div></div>
  <div class="card" style="margin-top:14px"><h2>Historial</h2><div id="hist" class="log"></div></div>
- <div class="card" style="margin-top:14px"><h2>Copys</h2><table><thead><tr><th>Nombre</th><th>Texto principal</th><th>Ángulo</th></tr></thead><tbody id="copys"></tbody></table></div>
+ <div class="card" style="margin-top:14px"><h2>Copys base (todas las escuelas)</h2><div class="k">Las variables entre corchetes se llenan con los datos de cada empresa.</div><table><thead><tr><th>Copy</th><th>Título</th><th>Texto</th></tr></thead><tbody id="copys"></tbody></table></div>
  <div class="card" style="margin-top:14px"><h2>Mensajes predefinidos de WhatsApp</h2><table><thead><tr><th>Campaña</th><th>Mensaje</th></tr></thead><tbody id="msgs"></tbody></table></div>
 </section>
 <section id="t-pub" class="hide"><div class="card"><h2>Públicos personalizados</h2><table><thead><tr><th>Nombre</th><th>Origen</th><th>Evento</th><th>Retención</th><th>Estado</th></tr></thead><tbody id="pubs"></tbody></table>
@@ -80,11 +83,17 @@ const sb=PADRE||supabase.createClient('https://xkccdmocrrwiwhutyidk.supabase.co'
 let DATA={},ROWS={};
 const ESTADOS={borrador:['Borrador','wa'],aprobado:['Aprobado','ok'],subir_solicitado:['Subiendo a Meta…','wa'],subido_pausado:['En Meta (pausado)','ok'],error:['Error al subir','']};
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let VIDS={},POLL=null;
+let VIDS={},POLL=null,COPYS=[];
+const VRE=/\[(NOMBRE DE LA EMPRESA|CIUDAD|VALOR DEL AHORRO|FECHA DE FINALIZACI[^\]]*)\]/;
+const VARS=d=>Object.assign({nombre:d.empresa,ciudad:d.ciudad,ahorro:'',fecha:''},d.vars||{});
+function llenar(t,d){const v=VARS(d);return String(t||'').replace(/\[NOMBRE DE LA EMPRESA\]/g,v.nombre||'[NOMBRE DE LA EMPRESA]').replace(/\[CIUDAD\]/g,v.ciudad||'[CIUDAD]').replace(/\[VALOR DEL AHORRO\]/g,v.ahorro||'[VALOR DEL AHORRO]').replace(/\[FECHA DE FINALIZACI[ÓO]N DEL CONCURSO\]/g,v.fecha||'[FECHA DE FINALIZACIÓN DEL CONCURSO]')}
+function aplicarCopy(d,a){const c=COPYS.find(x=>x.id==a.copy_base);if(!c)return;a.texto=llenar(c.texto,d);a.titulo=llenar(c.titulo,d)}
+const cambiado=a=>a.meta_ad_id&&a.pub_texto!==undefined&&(a.texto!==a.pub_texto||(a.titulo||'')!==(a.pub_titulo||''));
 function quitarAd(d,i){const a=d.ads[i];d.ads.splice(i,1);const ids=(d.meta_ids||{}).conjuntos||{};if(!d.ads.some(x=>x.c===a.c&&x.s===a.s)&&!ids[a.c+'/'+a.s]&&d.conjuntos&&d.conjuntos[a.c])d.conjuntos[a.c]=d.conjuntos[a.c].filter(s=>s!==a.s);render();$('msg').textContent='Quitado. Pulsa Guardar para dejarlo así.'}
 const $=id=>document.getElementById(id),fmt=n=>'$'+Math.round(n).toLocaleString('es-CO');
 let cur=null;
 async function ini(){const {data:{session}}=await sb.auth.getSession();if(!session){if(PADRE){$('msg').textContent='Inicia sesión en el panel para ver el brief.';return}location.replace('./');return}
+ const cb=await sb.from('copys_base').select('*').order('orden');COPYS=cb.data||[];
  const {data,error}=await sb.from('meta_briefs').select('*').order('empresa');if(error){$('msg').textContent='Error: '+error.message;return}
  data.forEach(r=>{ROWS[r.id]=r;DATA[r.id]=Object.assign({empresa:r.empresa,ciudad:r.ciudad},r.datos)});cur=data[0]&&data[0].id;if(!cur){$('msg').textContent='Sin briefs';return}
  $('esc').innerHTML=Object.keys(DATA).map(k=>`<option value="${k}">${DATA[k].empresa} · ${DATA[k].ciudad}</option>`).join('');load()}
@@ -107,7 +116,7 @@ function pintarVideos(){const d=DATA[cur],vs=VIDS[cur];if(!vs){cargarVideos();re
   const base=(v.titulo||id).replace(/\.[a-z0-9]+(_\d+)?$/i,'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'').toUpperCase().slice(0,40);
   (d.ads=d.ads||[]).push(Object.assign({c:k,s:CONJ,st:'borrador',fmt:img?'IMAGEN':'VIDEO',nombre:`AD-${k}-${base}`,archivo:v.titulo||id,titulo:'',texto:''},img?{image_hash:v.hash}:{video_id:id}));
   render();$('msg').textContent='Agregado. Escribe su texto abajo y pulsa Guardar anuncios.'})}
-function load(){const d=DATA[cur];$('tpl').value=d.tpl;['aut','inv','dact','dcur'].forEach(k=>$(k).value=d[k]);render()}
+function load(){const d=DATA[cur];$('tpl').value=d.tpl;const v=VARS(d);['nombre','ciudad','ahorro','fecha'].forEach(k=>$('v_'+k).value=v[k]||'');['aut','inv','dact','dcur'].forEach(k=>$(k).value=d[k]);render()}
 function render(){
  const d=DATA[cur];['aut','inv','dact','dcur'].forEach(k=>d[k]=+$(k).value);d.tpl=$('tpl').value;
  const df=Math.max(d.dact-d.dcur,1),fal=d.aut-d.inv,dia=fal/df,C=d.ciudad.toUpperCase();
@@ -121,16 +130,18 @@ function render(){
    return `<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b>${c.e} ${c.n}</b><span class="pill">${pct}%</span><span class="pill">${fmt(pc)}/día</span><span class="pill">${c.obj}</span><span class="pill mono">${c.pub.replace('{C}',C)}</span></div>
    ${pct?`<table style="margin-top:8px"><thead><tr><th>Conjunto</th><th class="r">Presupuesto/día</th><th>Anuncios</th></tr></thead><tbody>${rows||'<tr><td colspan=3 class="mu">Sin conjuntos</td></tr>'}</tbody></table>`:'<div class="mu" style="margin-top:6px">0% en esta plantilla: no se sube</div>'}</div>`}).join('');
   if(!gp)return '';return `<details class="card camp" open><summary><h3>Campaña: ${nomC}</h3><span class="pill">${gp}%</span><span class="pill">${fmt(dia*gp/100)}/día</span><span class="pill">${g.obj}</span><span class="pill">Presupuesto por conjunto</span></summary>${bloques}</details>`}).join('');
- const R=ROWS[cur],E=ESTADOS[R.estado]||[R.estado,''];$('estado').textContent=E[0];$('estado').className='pill '+E[1];const pend=(d.ads||[]).filter(a=>(a.video_id||a.image_hash)&&!a.meta_ad_id).length;$('subir').disabled=!['aprobado','subido_pausado','error'].includes(R.estado)||!pend;$('subir').textContent=pend?`Subir a Meta en pausa (${pend} anuncios nuevos)`:'Subir a Meta en pausa';
+ const R=ROWS[cur],E=ESTADOS[R.estado]||[R.estado,''];$('estado').textContent=E[0];$('estado').className='pill '+E[1];const pend=(d.ads||[]).filter(a=>((a.video_id||a.image_hash)&&!a.meta_ad_id)||cambiado(a)).length;$('subir').disabled=!['aprobado','subido_pausado','error'].includes(R.estado)||!pend;$('subir').textContent=pend?`Subir a Meta en pausa (${pend} anuncios nuevos o con cambios)`:'Subir a Meta en pausa';
  const us=d.ultima_subida;$('subErr').innerHTML=R.estado==='error'&&us&&us.errores&&us.errores.length?`<div class="note" style="border-color:var(--rd)"><b>No se pudo subir todo:</b>${us.errores.map(e=>`<div>${esc(e)}</div>`).join('')}</div>`:'';
  clearTimeout(POLL);if(R.estado==='subir_solicitado')POLL=setTimeout(recargar,15000);
  pintarVideos();
- $('adsT').innerHTML=(d.ads||[]).map((a,i)=>`<tr><td class="mono">${esc(a.nombre)}<div class="k">${esc(a.archivo)}</div></td><td>${(CAMPS.find(c=>c.k===a.c)||{n:a.c}).n}</td><td><textarea data-i="${i}" data-f="texto" rows=3 style="width:100%">${esc(a.texto)}</textarea></td><td><input data-i="${i}" data-f="titulo" value="${esc(a.titulo)}"></td><td><span class="pill ${a.meta_ad_id?'ok':'wa'}">${a.meta_ad_id?'En Meta (pausa)':(a.video_id||a.image_hash)?(a.texto?'Listo para subir':'Falta el texto'):'Sin video ni imagen'}</span></td><td>${a.meta_ad_id?'':`<button class="sec del" data-i="${i}" title="Quitar">✕</button>`}</td></tr>`).join('')||'<tr><td colspan=6 class="mu">Aún no hay anuncios. Agrega videos de la cuenta arriba.</td></tr>';
+ $('adsT').innerHTML=(d.ads||[]).map((a,i)=>{const est=a.meta_ad_id?(cambiado(a)?['wa','Cambio por subir']:['ok','En Meta (pausa)']):!(a.video_id||a.image_hash)?['','Sin video ni imagen']:!a.texto?['wa','Falta el texto']:VRE.test(a.texto+(a.titulo||''))?['wa','Faltan datos del copy']:['wa','Listo para subir'];
+  return `<tr><td class="mono">${esc(a.nombre)}<div class="k">${esc(a.archivo)}</div></td><td>${(CAMPS.find(c=>c.k===a.c)||{n:a.c}).n}</td><td><select data-i="${i}" class="cb" style="max-width:170px"><option value="">Personalizado</option>${COPYS.map(c=>`<option value="${c.id}" ${a.copy_base==c.id?'selected':''}>${esc(c.nombre)}</option>`).join('')}</select></td><td><textarea data-i="${i}" data-f="texto" rows=3 style="width:100%">${esc(a.texto)}</textarea></td><td><input data-i="${i}" data-f="titulo" value="${esc(a.titulo)}"></td><td><span class="pill ${est[0]}">${est[1]}</span></td><td>${a.meta_ad_id?'':`<button class="sec del" data-i="${i}" title="Quitar">✕</button>`}</td></tr>`}).join('')||'<tr><td colspan=7 class="mu">Aún no hay anuncios. Agrega videos o imágenes de la cuenta arriba.</td></tr>';
+ document.querySelectorAll('#adsT .cb').forEach(el=>el.onchange=()=>{const a=d.ads[el.dataset.i];if(el.value){a.copy_base=+el.value;aplicarCopy(d,a)}else delete a.copy_base;render()});
  document.querySelectorAll('#adsT .del').forEach(b=>b.onclick=()=>quitarAd(d,+b.dataset.i));
- document.querySelectorAll('#adsT textarea[data-i],#adsT input[data-i]').forEach(el=>el.onchange=()=>{d.ads[el.dataset.i][el.dataset.f]=el.value});
+ document.querySelectorAll('#adsT textarea[data-i],#adsT input[data-i]').forEach(el=>el.onchange=()=>{const a=d.ads[el.dataset.i];a[el.dataset.f]=el.value;if(a.copy_base){const c=COPYS.find(x=>x.id==a.copy_base);if(c&&(a.texto!==llenar(c.texto,d)||(a.titulo||'')!==llenar(c.titulo,d)))delete a.copy_base}render()});
  $('hist').innerHTML=(R.log||[]).slice(-15).reverse().map(l=>`<div>${l.t||''} · ${l.m||''}</div>`).join('')||'Sin movimientos';
  $('angs').innerHTML=d.angulos.map(a=>`<div class="ang"><span><b>${a.p}.</b> ${a.n}</span><span class="pill">${a.f}</span></div>`).join('');
- $('copys').innerHTML=d.copys.map(x=>`<tr><td class="mono">${x.n}</td><td>${x.t}</td><td>${x.a}</td></tr>`).join('');
+ $('copys').innerHTML=COPYS.map(x=>`<tr><td><b>${esc(x.nombre)}</b><div class="k">${esc(x.grupo)}</div></td><td>${esc(x.titulo)}</td><td style="white-space:pre-line">${esc(x.texto)}</td></tr>`).join('')||'<tr><td colspan=3 class="mu">Sin copys base</td></tr>';
  $('msgs').innerHTML=Object.entries(d.msgs).map(([k,m])=>`<tr><td>${CAMPS.find(c=>c.k===k).n}</td><td>${m}</td></tr>`).join('');
  const P=[['INTERACTUARON_20DIAS_INSTAGRAM','Instagram','Interactuaron con la cuenta profesional',20],['INTERACTUARON_20DIAS_FACEBOOK','Facebook','Interactuaron con la página',20],['INTERACTUARON_5DIAS_INSTAGRAM','Instagram','Interactuaron con la cuenta profesional',5],['INTERACTUARON_5DIAS_FACEBOOK','Facebook','Interactuaron con la página',5],['CTA_5DIAS_INSTAGRAM','Instagram','Clic en botón de llamada a la acción',5],['CTA_5DIAS_FACEBOOK','Facebook','Clic en botón de llamada a la acción',5]];
  $('pubs').innerHTML=P.map(p=>`<tr><td class="mono">${p[0]}</td><td>${p[1]}</td><td>${p[2]}</td><td>${p[3]} días</td><td><span class="pill wa">Por verificar</span></td></tr>`).join('');
@@ -146,6 +157,7 @@ $('guardar').onclick=()=>guardar(null,'Cambios guardados');
 $('guardar2').onclick=()=>guardar(null,'Anuncios guardados');
 $('aprobar').onclick=()=>guardar('aprobado','Estrategia aprobada');
 $('subir').onclick=()=>{if(confirm('¿Crear en Meta, EN PAUSA, los anuncios nuevos? Nada se activa solo.'))guardar('subir_solicitado','Subida a Meta solicitada')};
+['nombre','ciudad','ahorro','fecha'].forEach(k=>$('v_'+k).onchange=()=>{const d=DATA[cur];d.vars=Object.assign(VARS(d),{[k]:$('v_'+k).value.trim()});(d.ads||[]).forEach(a=>{if(a.copy_base)aplicarCopy(d,a)});render()});
 $('vq').oninput=e=>{FILTRO.q=e.target.value;pintarVideos()};
 $('refv').onclick=async()=>{const b=$('refv');b.disabled=true;b.textContent='Leyendo…';const {error}=await sb.rpc('refrescar_videos',{p_brief:cur});b.disabled=false;b.textContent='Actualizar';if(error){$('msg').textContent='Error: '+error.message;return}await cargarVideos()};
 $('exp').onclick=()=>{const b=new Blob([JSON.stringify(DATA[cur],null,1)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=cur+'-brief.json';a.click()};
