@@ -865,7 +865,7 @@ function NuevaClave({
   }, ocupado ? "Guardando…" : "Guardar y entrar"), React.createElement("button", {
     type: "button",
     className: "enlace",
-    onClick: () => sb.auth.signOut()
+    onClick: () => sb.auth.signOut({ scope: "local" })
   }, "Cancelar y salir")));
 }
 function PerfilModal({
@@ -6649,8 +6649,12 @@ function Trafico() {
   const addD = (f, k) => { const d = new Date(f + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + k); return d.toISOString().slice(0, 10); };
   const finMes = f => { const d = new Date(f.slice(0, 7) + "-01T12:00:00Z"); d.setUTCMonth(d.getUTCMonth() + 1); d.setUTCDate(0); return d.toISOString().slice(0, 10); };
   const maxF = (per && per.max) || "";
-  const H = hasta || maxF;
-  const D = desde || (H ? H.slice(0, 8) + "01" : "");
+  const minF = (per && per.min) || "";
+  // Una fecha solo se usa cuando está completa y es razonable (mientras se escribe el año, el campo pasa por valores como 0002-12-01).
+  const fechaOk = f => /^(20[2-9]\d)-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(f || "");
+  const acotar = f => !fechaOk(f) ? "" : maxF && f > maxF ? maxF : minF && f < minF ? minF : f;
+  const H = acotar(hasta) || maxF;
+  const D = acotar(desde) || (H ? H.slice(0, 8) + "01" : "");
   const rangoOk = !D || !H || D <= H;
   useEffect(() => {
     let vivo = true;
@@ -6668,13 +6672,14 @@ function Trafico() {
     if (!D || !H || !rangoOk) { setHrows([]); return; }
     setHrows(null);
     const meses = []; let m = D.slice(0, 8) + "01";
-    while (m <= H) { meses.push(m); m = addD(finMes(m), 1); }
-    Promise.all(meses.map(x => sb.rpc("trafico_historico_v2", { p_mes: x }))).then(rs => {
+    while (m <= H && meses.length < 24) { meses.push(m); m = addD(finMes(m), 1); }
+    // Pequeña espera para no consultar en cada tecla mientras se cambia la fecha.
+    const t = setTimeout(() => Promise.all(meses.map(x => sb.rpc("trafico_historico_v2", { p_mes: x }))).then(rs => {
       if (!vivo) return;
       const e = rs.find(r => r.error); if (e) setErr(e.error.message);
       setHrows(rs.flatMap(r => r.data || []));
-    });
-    return () => { vivo = false; };
+    }), 350);
+    return () => { vivo = false; clearTimeout(t); };
   }, [n, D, H]);
   const agg = {};
   if (hrows) {
@@ -6743,9 +6748,9 @@ function Trafico() {
         React.createElement("div", { className: "sub-tabs", style: { margin: 0 } },
           [["dia", "Resumen por empresa"], ["historico", "Día por día"]].map(([id, l]) => React.createElement("button", { key: id, className: "btn chico" + (vista === id ? " on" : ""), onClick: () => setVista(id) }, l))),
         React.createElement("label", { className: "xs muted", style: { display: "flex", alignItems: "center", gap: 4 } }, "Desde",
-          React.createElement("input", { type: "date", value: D, min: per && per.min || undefined, max: maxF || undefined, onChange: e => setDesde(e.target.value) })),
+          React.createElement("input", { type: "date", value: desde || D, min: minF || undefined, max: maxF || undefined, onChange: e => setDesde(e.target.value) })),
         React.createElement("label", { className: "xs muted", style: { display: "flex", alignItems: "center", gap: 4 } }, "Hasta",
-          React.createElement("input", { type: "date", value: H, min: per && per.min || undefined, max: maxF || undefined, onChange: e => setHasta(e.target.value) })),
+          React.createElement("input", { type: "date", value: hasta || H, min: minF || undefined, max: maxF || undefined, onChange: e => setHasta(e.target.value) })),
         React.createElement("button", { className: "btn", onClick: pedir }, "↻ Actualizar ahora"))),
     !rangoOk && React.createElement("div", { className: "aviso" }, "La fecha \"Desde\" debe ser anterior o igual a la fecha \"Hasta\"."),
     per && per.pendientes && per.pendientes.length ? React.createElement("div", { className: "xs muted", style: { marginBottom: 8 } }, "Meses que se están cargando desde Meta: ", per.pendientes.map(nomMes).join(", "), ". Aparecen solos cuando termine la carga.") : null,
@@ -7496,7 +7501,7 @@ function App() {
   useEffect(() => {
     if (session && me && !me.activo) {
       setAviso("Tu cuenta está desactivada.");
-      sb.auth.signOut();
+      sb.auth.signOut({ scope: "local" });
     }
   }, [session, cargado, me]);
   const ingresoListo = useRef(false);
@@ -7544,7 +7549,7 @@ function App() {
     onClick: () => location.reload()
   }, "Reintentar"), React.createElement("button", {
     className: "btn ancho",
-    onClick: () => sb.auth.signOut()
+    onClick: () => sb.auth.signOut({ scope: "local" })
   }, "Salir")));
   if (me.debe_cambiar_clave && !claveOk) return React.createElement(NuevaClave, {
     motivo: "primer",
@@ -7595,7 +7600,7 @@ function App() {
   }, me.nombre.split(" ")[0])), React.createElement("button", {
     className: "icon-btn",
     title: "Salir",
-    onClick: () => sb.auth.signOut()
+    onClick: () => sb.auth.signOut({ scope: "local" })
   }, "\u238B")), React.createElement("nav", {
     className: "tabs"
   }, tabs.map(t => React.createElement("button", {
