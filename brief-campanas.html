@@ -108,7 +108,7 @@ async function ini(){const {data:{session}}=await sb.auth.getSession();if(!sessi
  $('esc').innerHTML=Object.keys(DATA).map(k=>`<option value="${k}">${DATA[k].empresa} · ${DATA[k].ciudad}</option>`).join('');load()}
 async function recargar(){const {data}=await sb.from('meta_briefs').select('*').eq('id',cur).single();if(data){ROWS[cur]=data;DATA[cur]=Object.assign({empresa:data.empresa,ciudad:data.ciudad},data.datos);load()}}
 async function cargarVideos(){const c=(ROWS[cur].cuenta_meta||'').replace(/^act_/,'');if(!c){VIDS[cur]=[];return pintarVideos()}
- const {data,error}=await sb.from('meta_videos').select('video_id,titulo,picture,duracion,creado,tipo,hash').eq('cuenta',c).order('creado',{ascending:false});VIDS[cur]=error?[]:data;pintarVideos()}
+ const {data,error}=await sb.from('meta_videos').select('video_id,titulo,picture,duracion,creado,tipo,hash').eq('cuenta',c).order('creado',{ascending:false});const vis={},lista=(error?[]:data).slice().sort((a,b)=>String(a.creado).localeCompare(String(b.creado))).filter(v=>{const k=(v.tipo||'video')+'|'+String(v.titulo||'').toLowerCase().replace(/(_\d+)$/,'')+'|'+(v.tipo==='imagen'?'':Math.round(v.duracion||0));if(vis[k])return false;vis[k]=1;return true}).reverse();VIDS[cur]=lista;pintarVideos()}
 const CONJ='General'; // Un solo conjunto por campaña: todos los videos/imágenes elegidos van ahí
 let FILTRO={t:'video',q:''};
 function pintarVideos(){const d=DATA[cur],vs=VIDS[cur];if(!vs){cargarVideos();return}
@@ -123,7 +123,8 @@ function pintarVideos(){const d=DATA[cur],vs=VIDS[cur];if(!vs){cargarVideos();re
  document.querySelectorAll('#vidsT .va').forEach(b=>b.onclick=()=>{const id=b.dataset.v,k=b.dataset.k,v=vs.find(x=>x.video_id===id),img=v.tipo==='imagen';
   d.conjuntos=d.conjuntos||{};(d.conjuntos[k]=d.conjuntos[k]||[]).includes(CONJ)||d.conjuntos[k].push(CONJ);
   const base=(v.titulo||id).replace(/\.[a-z0-9]+(_\d+)?$/i,'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'').toUpperCase().slice(0,40);
-  (d.ads=d.ads||[]).push(Object.assign({c:k,s:CONJ,st:'borrador',fmt:img?'IMAGEN':'VIDEO',nombre:`AD-${k}-${base}`,archivo:v.titulo||id,titulo:'',texto:''},img?{image_hash:v.hash}:{video_id:id}));
+  let nom=`AD-${k}-${base}`,n2=2;while((d.ads||[]).some(x=>x.nombre===nom))nom=`AD-${k}-${base}_${n2++}`;
+  (d.ads=d.ads||[]).push(Object.assign({c:k,s:CONJ,st:'borrador',fmt:img?'IMAGEN':'VIDEO',nombre:nom,archivo:v.titulo||id,titulo:'',texto:''},img?{image_hash:v.hash}:{video_id:id}));
   autoCopy(d,d.ads[d.ads.length-1]);render();$('msg').textContent='Agregado con su copy. Pulsa Guardar anuncios.'})}
 function load(){const d=DATA[cur];$('tpl').value=d.tpl;const v=VARS(d);['nombre','ciudad','ahorro','fecha'].forEach(k=>$('v_'+k).value=v[k]||'');['aut','inv','dact','dcur'].forEach(k=>$(k).value=d[k]);render()}
 function render(){
