@@ -6981,6 +6981,8 @@ function CommandCenter() {
   const [reglas, setReglas] = useState([]);
   const [ejec, setEjec] = useState([]);
   const [comMap, setComMap] = useState({});
+  const [kg, setKg] = useState([]);
+  const [kgModo, setKgModo] = useState("dia");
   const [err, setErr] = useState("");
   const [modo, setModo] = useState("abiertas");
   const [emp, setEmp] = useState("");
@@ -6990,9 +6992,9 @@ function CommandCenter() {
   useEffect(() => {
     let vivo = true;
     setErr("");
-    Promise.all([sb.rpc("cc_indicadores"), sb.rpc("cc_comerciales"), sb.from("reglas_auto").select("*").order("orden"), sb.from("cc_ejecuciones").select("*").order("ejecutado_en", {
+    Promise.all([sb.rpc("cc_kpis_gestion"), sb.rpc("cc_indicadores"), sb.rpc("cc_comerciales"), sb.from("reglas_auto").select("*").order("orden"), sb.from("cc_ejecuciones").select("*").order("ejecutado_en", {
       ascending: false
-    }).limit(10)]).then(([a, cm, b, c]) => {
+    }).limit(10)]).then(([kgr, a, cm, b, c]) => {
       if (!vivo) return;
       if (a.error) setErr(a.error.message);
       setInd(a.data || []);
@@ -7001,6 +7003,7 @@ function CommandCenter() {
         mp[x.empresa_id] = x.comerciales_activos;
       });
       setComMap(mp);
+      setKg((kgr && kgr.data) || []);
       setReglas(b.data || []);
       setEjec(c.data || []);
     });
@@ -7166,6 +7169,23 @@ function CommandCenter() {
   }), td(corto(r.facturacion), 1), td(ok(r.meta) ? corto(r.meta) : "sin meta", 1, ok(r.meta) ? null : {
     color: "var(--mut)"
   }), td(pct(r.cumplimiento), 1), td(corto(r.venta_diaria_necesaria), 1), td(corto(r.proyeccion), 1), td(ok(r.ventas) ? nf.format(r.ventas) : "—", 1), td(corto(r.fact_ayer), 1), td(pct(r.ritmo_pauta), 1), td(ok(r.roas) ? nf1.format(r.roas) + "x" : "—", 1), td(ok(r.costo_venta) ? "$" + nf.format(Number(r.costo_venta)) : "—", 1), td(comMap[r.empresa_id] || 0, 1), td(comMap[r.empresa_id] ? corto(num(r.facturacion) / comMap[r.empresa_id]) : "—", 1), td(r.tareas_auto_abiertas || 0, 1));
+  const MIN_G = {marc: 130, cont: 45, efec: 2};
+  const kgF = (kg || []).filter(r => !emp || r.empresa_id === emp);
+  const kgP = kgModo === "dia" ? "d_" : "m_";
+  const kgAd = r => (kgModo === "dia" ? num(r.asesores_dia) : num(r.asesor_dias_mes)) || 0;
+  const kgV = (r, k) => num(r[kgP + k]) || 0;
+  const kgDiv = (a, b) => b > 0 ? a / b : null;
+  const kgCol = (v, min) => v === null ? {color: "var(--mut)"} : {color: v >= min ? "#4CAF7D" : "#E06C6C"};
+  const kgN = v => v === null ? "—" : nf1.format(v);
+  const kgUlt = kgF[0] && kgF[0].ultimo_dia;
+  const kgFila = r => {
+    const ad = kgAd(r), pm = kgDiv(kgV(r, "marcadas"), ad), pc = kgDiv(kgV(r, "contestadas"), ad), pe = kgDiv(kgV(r, "efectivas"), ad), pv = kgDiv(kgV(r, "ventas"), ad), vmin = num(r.ventas_min_asesor);
+    return React.createElement("tr", {key: r.empresa_id}, td(r.empresa), td(kgModo === "dia" ? (r.asesores_dia || 0) : (r.asesores_mes || 0), 1), td(nf.format(kgV(r, "marcadas")), 1), td(kgN(pm), 1, kgCol(pm, MIN_G.marc)), td(nf.format(kgV(r, "contestadas")), 1), td(kgN(pc), 1, kgCol(pc, MIN_G.cont)), td(nf.format(kgV(r, "agendados")), 1), td(nf.format(kgV(r, "asistieron")), 1), td(nf.format(kgV(r, "efectivas")), 1), td(kgN(pe), 1, kgCol(pe, MIN_G.efec)), td(nf.format(kgV(r, "ventas")), 1), td(kgN(pv), 1, vmin === null ? {color: "var(--mut)"} : kgCol(pv, vmin)), td(vmin === null ? "—" : kgN(vmin), 1));
+  };
+  const kgT = k => kgF.reduce((s2, r) => s2 + kgV(r, k), 0), kgAdT = kgF.reduce((s2, r) => s2 + kgAd(r), 0);
+  const kgTot = React.createElement("tr", {key: "tot", style: {fontWeight: 700, background: "var(--bg2, rgba(255,255,255,.04))"}}, td("Total / promedio"), td(kgF.reduce((s2, r) => s2 + ((kgModo === "dia" ? num(r.asesores_dia) : num(r.asesores_mes)) || 0), 0), 1), td(nf.format(kgT("marcadas")), 1), td(kgN(kgDiv(kgT("marcadas"), kgAdT)), 1, kgCol(kgDiv(kgT("marcadas"), kgAdT), MIN_G.marc)), td(nf.format(kgT("contestadas")), 1), td(kgN(kgDiv(kgT("contestadas"), kgAdT)), 1, kgCol(kgDiv(kgT("contestadas"), kgAdT), MIN_G.cont)), td(nf.format(kgT("agendados")), 1), td(nf.format(kgT("asistieron")), 1), td(nf.format(kgT("efectivas")), 1), td(kgN(kgDiv(kgT("efectivas"), kgAdT)), 1, kgCol(kgDiv(kgT("efectivas"), kgAdT), MIN_G.efec)), td(nf.format(kgT("ventas")), 1), td(kgN(kgDiv(kgT("ventas"), kgAdT)), 1), td("", 1));
+  const kgBtn = (k, t) => React.createElement("button", {className: "btn", style: {opacity: kgModo === k ? 1 : .55}, onClick: () => setKgModo(k)}, t);
+  const kpiGestionPanel = React.createElement("div", {className: "card seccion"}, React.createElement("div", {style: {display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center"}}, React.createElement("h3", {style: {margin: 0}}, "KPIs de gestión por asesor"), React.createElement("div", {style: {display: "flex", gap: 6}}, kgBtn("dia", "Último día" + (kgUlt ? " (" + kgUlt.slice(8, 10) + "/" + kgUlt.slice(5, 7) + ")" : "")), kgBtn("mes", "Mes"))), React.createElement("p", {style: {color: "var(--mut)", margin: "6px 0 10px", fontSize: 12}}, "Mínimos viables por asesor y día: 130 llamadas marcadas, 45 contestadas, 2 agendas efectivas (llamada que terminó en agenda) y las ventas mínimas para llegar a la meta. Los promedios son por asesor y día reportado; en verde si cumple el mínimo. No cuentan los líderes."), tabla([th("Empresa"), th("Asesores", 1), th("Marcadas", 1), th("Marcadas / asesor (130)", 1), th("Contestadas", 1), th("Contestadas / asesor (45)", 1), th("Agendados", 1), th("Asistieron", 1), th("Agendas efectivas", 1), th("Efectivas / asesor (2)", 1), th("Ventas", 1), th("Ventas / asesor", 1), th("Ventas mín. / asesor", 1)], kgF.map(kgFila).concat([kgTot])));
   const maxR = Math.max(1.2, ...conMeta0.map(r => num(r.ritmo) || 0));
   return React.createElement("div", null, React.createElement("div", {
     className: "pag-cab"
@@ -7296,7 +7316,7 @@ function CommandCenter() {
       fontSize: 12,
       margin: "0 0 10px"
     }
-  }, "Clínica del Rayón y Grupo Sports (Rally Alexa) se muestran por separado y no entran en las sumas ni promedios de arriba."), tabla([th("Empresa"), th("Ritmo", 1), th("Facturación", 1), th("Meta", 1), th("Cumplimiento", 1), th("Venta diaria necesaria", 1), th("Proyección", 1), th("Ventas", 1), th("Facturó ayer", 1), th("Ritmo de pauta", 1), th("ROAS", 1), th("Costo por venta", 1), th("Comerciales", 1), th("Fact. por comercial", 1), th("Tareas ⚡", 1)], filasX.map(filaEmp))), React.createElement("div", {
+  }, "Clínica del Rayón y Grupo Sports (Rally Alexa) se muestran por separado y no entran en las sumas ni promedios de arriba."), tabla([th("Empresa"), th("Ritmo", 1), th("Facturación", 1), th("Meta", 1), th("Cumplimiento", 1), th("Venta diaria necesaria", 1), th("Proyección", 1), th("Ventas", 1), th("Facturó ayer", 1), th("Ritmo de pauta", 1), th("ROAS", 1), th("Costo por venta", 1), th("Comerciales", 1), th("Fact. por comercial", 1), th("Tareas ⚡", 1)], filasX.map(filaEmp))), kpiGestionPanel, React.createElement("div", {
     className: "card seccion"
   }, React.createElement("div", {
     style: {
