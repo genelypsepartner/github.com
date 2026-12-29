@@ -6853,9 +6853,9 @@ function capTipSelect(valor, titulo, onCambio) {
   const c = CAP_TIP_COLOR[valor];
   return React.createElement("select", {
     value: valor || "", title: titulo,
-    style: { fontWeight: 600, borderRadius: 8, padding: "6px 8px", width: 178, minWidth: 178, maxWidth: "none", height: "auto", fontSize: 13, whiteSpace: "nowrap", color: c || "inherit", background: c ? c + "1f" : "transparent", border: "1px solid " + (c ? c + "88" : "var(--line, #555)") },
+    style: { fontWeight: 600, borderRadius: 8, padding: "4px 4px", width: 132, minWidth: 132, maxWidth: "none", height: "auto", fontSize: 12, whiteSpace: "nowrap", color: c || "inherit", background: c ? c + "1f" : "transparent", border: "1px solid " + (c ? c + "88" : "var(--line, #555)") },
     onChange: e => onCambio(e.target.value || null)
-  }, React.createElement("option", { value: "" }, "— Tipificar —"), Object.keys(CAP_TIP_COLOR).map(k => React.createElement("option", { key: k, value: k, style: { color: CAP_TIP_COLOR[k] } }, k)));
+  }, React.createElement("option", { value: "" }, "— Elegir —"), Object.keys(CAP_TIP_COLOR).map(k => React.createElement("option", { key: k, value: k, style: { color: CAP_TIP_COLOR[k] } }, k)));
 }
 async function capDescargarImagen(filas, avisar) {
   if (!filas.length) { avisar && avisar("Aún no hay datos para la imagen"); return; }
@@ -6920,9 +6920,11 @@ function CapacidadComercial() {
   const filas = lect.filter(l => !emp || l.clave === emp).sort((a, b) => (orden[a.clave] || 99) - (orden[b.clave] || 99));
   const ultima = lect.length ? lect.reduce((m, l) => l.leido_en > m ? l.leido_en : m, lect[0].leido_en) : null;
   const num = v => v == null ? "—" : Number(v).toLocaleString("es-CO");
-  const cel = { padding: "6px 8px", borderBottom: "1px solid var(--bd)", textAlign: "right", whiteSpace: "nowrap" };
+  const cel = { padding: "5px 5px", borderBottom: "1px solid var(--bd)", textAlign: "right", whiteSpace: "nowrap", fontSize: 12.5 };
+  const capCorto = t => !t ? "—" : t === "Frenadas por pago" ? "Frenadas pago" : t === "Prendidas · pago pendiente" ? "Pago pendiente" : t === "Cuenta deshabilitada" ? "Deshabilitada" : t === "Sin datos de Tráfico" ? "Sin datos" : t === "Capacidad óptima" ? "Óptima" : t === "Sobrecargado" ? "Sobrecarga" : t;
+  const chipS = { fontSize: 11, padding: "2px 7px" };
   const celI = { ...cel, textAlign: "left" };
-  const th = (t, izq) => React.createElement("th", { key: t, style: { textAlign: izq ? "left" : "right", whiteSpace: "nowrap" } }, t);
+  const th = (t, izq) => React.createElement("th", { key: t, style: { textAlign: izq ? "left" : "right", whiteSpace: "normal", lineHeight: 1.15, fontSize: 11.5, padding: "6px 5px", verticalAlign: "bottom" } }, t);
   const totH = hist ? hist.reduce((a, h) => a + (h.leads_dia || 0), 0) : 0;
   return React.createElement("div", null,
     React.createElement("div", { className: "pag-cab" },
@@ -6939,32 +6941,32 @@ function CapacidadComercial() {
         React.createElement("select", { value: emp, onChange: e => setEmp(e.target.value), style: { width: 260, flex: "none" }, "aria-label": "Empresa" },
           React.createElement("option", { value: "" }, "Todas las empresas"), cfg.map(c => React.createElement("option", { key: c.clave, value: c.clave }, c.nombre)))),
       React.createElement("div", { className: "tabla-wrap" }, React.createElement("table", null,
-        React.createElement("thead", null, React.createElement("tr", null, th("Empresa", 1), th("Asesores"), th("Chats sin responder"), th("Campañas", 1), th("Caducadas"), th("Tareas del día"), th("Leads hoy"), th("Leads ayer"), th("Leads antiayer"), th("Saturación"), th("Lectura de capacidad", 1), th("Acción", 1))),
+        React.createElement("thead", null, React.createElement("tr", null, th("Empresa", 1), th("Ases."), th("Chats sin resp."), th("Campañas", 1), th("Caduc."), th("Tareas día"), th("Leads hoy"), th("Leads ayer"), th("Leads antiayer"), th("Satur."), th("Lectura", 1), th("Acción", 1))),
         React.createElement("tbody", null, filas.flatMap(l => [React.createElement("tr", { key: l.id },
-          React.createElement("td", { style: celI }, React.createElement("b", null, l.nombre), l.error && React.createElement("div", { className: "xs", style: { color: "var(--err)" } }, l.error)),
-          React.createElement("td", { style: cel, title: l.asesores_nombres || "Cantidad manual" }, num(l.asesores), React.createElement("div", { className: "xs muted" }, CAP_PERFIL[l.perfil] || l.perfil, l.asesores_origen === "manual" ? " · manual" : "")),
+          React.createElement("td", { style: { ...celI, whiteSpace: "normal", minWidth: 110, maxWidth: 150, lineHeight: 1.2 } }, React.createElement("b", null, l.nombre), l.error && React.createElement("div", { className: "xs", style: { color: "var(--err)" } }, l.error)),
+          React.createElement("td", { style: cel, title: l.asesores_nombres || "Cantidad manual" }, num(l.asesores), React.createElement("div", { className: "xs muted", style: { fontSize: 10 } }, (CAP_PERFIL[l.perfil] || l.perfil || "").slice(0, 3) + ".", l.asesores_origen === "manual" ? " · m" : "")),
           React.createElement("td", { style: cel }, num(l.chats_sin_responder)),
-          React.createElement("td", { style: celI, title: l.campanas_detalle || "" }, React.createElement(Chip, { color: CAP_CAMP_COLOR(l.campanas) }, l.campanas || "—")),
+          React.createElement("td", { style: celI, title: l.campanas_detalle || "" }, React.createElement(Chip, { color: CAP_CAMP_COLOR(l.campanas), title: l.campanas || "" }, React.createElement("span", { style: { fontSize: 11 } }, capCorto(l.campanas)))),
           React.createElement("td", { style: { ...cel, color: l.tareas_caducadas ? "var(--err)" : null, fontWeight: l.tareas_caducadas ? 700 : null } }, num(l.tareas_caducadas)),
           React.createElement("td", { style: cel, title: l.tareas_abiertas != null ? l.tareas_abiertas + " tareas abiertas en total" : "" }, num(l.tareas_dia)),
           React.createElement("td", { style: cel }, num(l.leads_hoy)),
           React.createElement("td", { style: cel }, num(l.leads_ayer)),
           React.createElement("td", { style: cel }, num(l.leads_antiayer)),
           React.createElement("td", { style: cel }, l.saturacion == null ? "—" : Math.round(l.saturacion * 100) + "%"),
-          React.createElement("td", { style: celI }, l.lectura ? React.createElement(Chip, { color: CAP_LECT_COLOR[l.lectura] }, l.lectura) : "—"),
+          React.createElement("td", { style: celI }, l.lectura ? React.createElement(Chip, { color: CAP_LECT_COLOR[l.lectura], title: l.lectura }, React.createElement("span", { style: { fontSize: 11 } }, capCorto(l.lectura))) : "—"),
           React.createElement("td", { style: celI }, React.createElement("select", {
             value: l.tipificacion || "",
             title: l.tipificado_en ? "Tipificado " + new Date(l.tipificado_en).toLocaleString("es-CO") : "Sin tipificar",
-            style: { fontWeight: 600, borderRadius: 8, padding: "6px 8px", width: 178, minWidth: 178, maxWidth: "none", height: "auto", fontSize: 13, whiteSpace: "nowrap", color: CAP_TIP_COLOR[l.tipificacion] || "inherit", background: l.tipificacion ? CAP_TIP_COLOR[l.tipificacion] + "1f" : "transparent", border: "1px solid " + (l.tipificacion ? CAP_TIP_COLOR[l.tipificacion] + "88" : "var(--line, #555)") },
+            style: { fontWeight: 600, borderRadius: 8, padding: "4px 4px", width: 132, minWidth: 132, maxWidth: "none", height: "auto", fontSize: 12, whiteSpace: "nowrap", color: CAP_TIP_COLOR[l.tipificacion] || "inherit", background: l.tipificacion ? CAP_TIP_COLOR[l.tipificacion] + "1f" : "transparent", border: "1px solid " + (l.tipificacion ? CAP_TIP_COLOR[l.tipificacion] + "88" : "var(--line, #555)") },
             onChange: async e => {
               const v = e.target.value || null;
               const { error } = await sb.rpc("capacidad_tipificar", { p_id: l.id, p_tip: v });
               if (error) { avisar && avisar("No se pudo guardar: " + error.message); return; }
               setLect(xs => xs.map(x => x.id === l.id ? { ...x, tipificacion: v, tipificado_en: new Date().toISOString() } : x));
             }
-          }, React.createElement("option", { value: "" }, "— Tipificar —"), Object.keys(CAP_TIP_COLOR).map(k => React.createElement("option", { key: k, value: k, style: { color: CAP_TIP_COLOR[k] } }, k))))),
+          }, React.createElement("option", { value: "" }, "— Elegir —"), Object.keys(CAP_TIP_COLOR).map(k => React.createElement("option", { key: k, value: k, style: { color: CAP_TIP_COLOR[k] } }, k))))),
           ...(Array.isArray(l.por_usuario) ? l.por_usuario : []).filter(u => u.chats || u.tareas_dia || u.leads_hoy || u.leads_ayer).map(u => React.createElement("tr", { key: l.id + "-" + u.uid, style: { background: "rgba(139,92,246,.06)" } },
-            React.createElement("td", { style: { ...celI, paddingLeft: 22 } }, "↳ ", u.usuario),
+            React.createElement("td", { style: { ...celI, paddingLeft: 14, whiteSpace: "normal", maxWidth: 150 } }, "↳ ", u.usuario),
             React.createElement("td", { style: cel }, "1"),
             React.createElement("td", { style: cel }, num(u.chats)),
             React.createElement("td", { style: celI }),
@@ -6974,7 +6976,7 @@ function CapacidadComercial() {
             React.createElement("td", { style: cel }, num(u.leads_ayer)),
             React.createElement("td", { style: cel }, num(u.leads_antiayer)),
             React.createElement("td", { style: cel }, u.saturacion == null ? "—" : Math.round(u.saturacion * 100) + "%"),
-            React.createElement("td", { style: celI }, u.saturacion == null ? "—" : React.createElement(Chip, { color: CAP_LECT_COLOR[u.saturacion < 0.7 ? "Poca carga" : u.saturacion <= 1.15 ? "Capacidad óptima" : "Sobrecargado"] }, u.saturacion < 0.7 ? "Poca carga" : u.saturacion <= 1.15 ? "Capacidad óptima" : "Sobrecargado")),
+            React.createElement("td", { style: celI }, u.saturacion == null ? "—" : React.createElement(Chip, { color: CAP_LECT_COLOR[u.saturacion < 0.7 ? "Poca carga" : u.saturacion <= 1.15 ? "Capacidad óptima" : "Sobrecargado"] }, React.createElement("span", { style: { fontSize: 11 } }, u.saturacion < 0.7 ? "Poca carga" : u.saturacion <= 1.15 ? "Óptima" : "Sobrecarga"))),
             React.createElement("td", { style: celI }, capTipSelect(u.tip, u.tip_en ? "Tipificado " + new Date(u.tip_en).toLocaleString("es-CO") : "Sin tipificar", async v => {
               const { error } = await sb.rpc("capacidad_tipificar_usuario", { p_id: l.id, p_uid: u.uid, p_tip: v });
               if (error) { avisar && avisar("No se pudo guardar: " + error.message); return; }
