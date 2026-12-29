@@ -6799,6 +6799,64 @@ const CAP_LECT_COLOR = { "Poca carga": "#5B9BF5", "Capacidad óptima": "#4CAF7D"
 const CAP_TIP_COLOR = { "Con pista": "#2E9E5B", "Pocos Leads": "#F08C2E", "Revisar Campañas": "#E04848", "Apagar Campañas": "#8B5CF6" };
 const CAP_CAMP_COLOR = c => !c ? "#9B9B9F" : /^Prendidas$/.test(c) ? "#4CAF7D" : /pago|deshabilitada/i.test(c) ? "#E06C6C" : /Apagadas/.test(c) ? "#F2B84B" : "#9B9B9F";
 const CAP_PERFIL = { junior: "Junior", estandar: "Estándar", senior: "Senior" };
+function capGenerarImagen(filas) {
+  const rows = [];
+  filas.forEach(l => {
+    rows.push({ n: l.nombre, chats: l.chats_sin_responder, camp: l.campanas, cad: l.tareas_caducadas, td: l.tareas_dia, lh: l.leads_hoy, la: l.leads_ayer, laa: l.leads_antiayer, tip: l.tipificacion, sub: false, err: l.error });
+    (Array.isArray(l.por_usuario) ? l.por_usuario : []).filter(u => u.chats || u.tareas_dia || u.leads_hoy || u.leads_ayer).forEach(u =>
+      rows.push({ n: "   " + u.usuario, chats: u.chats, camp: "", cad: u.caducadas, td: u.tareas_dia, lh: u.leads_hoy, la: u.leads_ayer, laa: u.leads_antiayer, tip: null, sub: true }));
+  });
+  const cols = [["Empresa", 300, "l"], ["Chats", 80], ["Campañas", 210, "l"], ["Caducadas", 110], ["Tareas del día", 130], ["Leads hoy", 105], ["Leads ayer", 110], ["Leads antiayer", 135], ["Acción", 210, "l"]];
+  const S = 2, pad = 24, rh = 34, hh = 40, top = 92;
+  const W = pad * 2 + cols.reduce((a, c) => a + c[1], 0), H = top + hh + rows.length * rh + 46;
+  const cv = document.createElement("canvas"); cv.width = W * S; cv.height = H * S;
+  const g = cv.getContext("2d"); g.scale(S, S);
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  const f0 = "-apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
+  const fecha = filas[0] && filas[0].leido_en ? new Date(filas[0].leido_en) : new Date();
+  g.fillStyle = "#1F2A44"; g.font = "700 24px " + f0; g.textBaseline = "middle";
+  g.fillText("Control y diagnóstico de capacidad comercial", pad, 34);
+  g.fillStyle = "#6B7280"; g.font = "400 15px " + f0;
+  g.fillText("Corte: " + fecha.toLocaleDateString("es-CO", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + " · " + fecha.toLocaleTimeString("es-CO", { hour: "numeric", minute: "2-digit" }), pad, 64);
+  let x = pad;
+  g.fillStyle = "#4A63C9"; g.fillRect(pad, top, W - pad * 2, hh);
+  g.fillStyle = "#fff"; g.font = "700 14px " + f0;
+  cols.forEach(c => { g.textAlign = c[2] === "l" ? "left" : "center"; g.fillText(c[0], c[2] === "l" ? x + 10 : x + c[1] / 2, top + hh / 2); x += c[1]; });
+  const TIP = CAP_TIP_COLOR;
+  const campCol = c => !c ? "#9CA3AF" : /^Prendidas$/.test(c) ? "#2E9E5B" : /pago|deshabilitada/i.test(c) ? "#E04848" : /Apagadas/.test(c) ? "#D97706" : "#6B7280";
+  const num = v => v == null ? "—" : Number(v).toLocaleString("es-CO");
+  rows.forEach((r, i) => {
+    const y = top + hh + i * rh;
+    g.fillStyle = r.sub ? "#F5F3FF" : i % 2 ? "#F7F8FB" : "#fff"; g.fillRect(pad, y, W - pad * 2, rh);
+    g.strokeStyle = "#E5E7EB"; g.lineWidth = 1; g.beginPath(); g.moveTo(pad, y + rh); g.lineTo(W - pad, y + rh); g.stroke();
+    let x = pad;
+    const vals = [r.n, num(r.chats), r.camp || "", num(r.cad), num(r.td), num(r.lh), num(r.la), num(r.laa), r.tip || ""];
+    cols.forEach((c, j) => {
+      const v = vals[j];
+      if (j === 8 && r.tip) { g.fillStyle = TIP[r.tip]; g.fillRect(x + 4, y + 4, c[1] - 8, rh - 8); g.fillStyle = "#fff"; g.font = "700 14px " + f0; g.textAlign = "left"; g.fillText(v, x + 12, y + rh / 2); }
+      else {
+        g.fillStyle = j === 2 ? campCol(v) : j === 3 && r.cad > 0 ? "#C62828" : r.sub ? "#4B5563" : "#111827";
+        g.font = (j === 0 && !r.sub ? "600 " : j === 2 ? "600 " : "400 ") + (r.sub ? "13px " : "14px ") + f0;
+        g.textAlign = c[2] === "l" ? "left" : "center";
+        let t = String(v); const mw = c[1] - 16;
+        while (t.length > 3 && g.measureText(t).width > mw) t = t.slice(0, -2) + "…";
+        g.fillText(t, c[2] === "l" ? x + 10 : x + c[1] / 2, y + rh / 2);
+      }
+      x += c[1];
+    });
+  });
+  g.textAlign = "left"; g.fillStyle = "#9CA3AF"; g.font = "400 12px " + f0;
+  g.fillText("Genelypse · Chats = conversaciones sin responder en las últimas 24 h · Tareas del día = vencen hoy o vencidas", pad, H - 22);
+  return new Promise(res => cv.toBlob(b => res({ blob: b, nombre: "capacidad-comercial-" + fecha.toISOString().slice(0, 10) + ".png" }), "image/png"));
+}
+async function capDescargarImagen(filas, avisar) {
+  if (!filas.length) { avisar && avisar("Aún no hay datos para la imagen"); return; }
+  const { blob, nombre } = await capGenerarImagen(filas);
+  const file = new File([blob], nombre, { type: "image/png" });
+  try { if (navigator.canShare && navigator.canShare({ files: [file] }) && /Mobi|iPhone|Android/i.test(navigator.userAgent)) { await navigator.share({ files: [file], title: "Capacidad comercial" }); return; } } catch (e) {}
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
+  try { await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); avisar && avisar("Imagen descargada y copiada: pégala en WhatsApp"); } catch (e) { avisar && avisar("Imagen descargada"); }
+}
 function CapacidadComercial() {
   const { me, avisar } = useApp();
   const esAdmin = me && me.rol === "admin";
@@ -6865,6 +6923,7 @@ function CapacidadComercial() {
         React.createElement("p", null, "Chats sin responder, tareas de Kommo, leads y campañas de cada empresa frente a la capacidad de su equipo comercial.")),
       React.createElement("div", { className: "fila" },
         React.createElement("span", { className: "xs muted" }, pend ? "Actualizando… (pedido " + horaBog(pend.pedido_en) + ")" : ultima ? "Última lectura: " + fmtFechaHora(ultima) : "Sin lecturas"),
+        React.createElement("button", { type: "button", className: "btn", style: { marginRight: 8 }, onClick: () => capDescargarImagen(filas, avisar) }, "🖼 Generar imagen"),
         React.createElement("button", { type: "button", className: "btn primario", disabled: !!pend, onClick: actualizar }, pend ? "Actualizando…" : "↻ Actualizar datos"))),
     React.createElement("div", { className: "card seccion" },
       React.createElement("div", { className: "fila sb", style: { marginBottom: 8, flexWrap: "wrap" } },
@@ -6888,7 +6947,7 @@ function CapacidadComercial() {
           React.createElement("td", { style: celI }, React.createElement("select", {
             value: l.tipificacion || "",
             title: l.tipificado_en ? "Tipificado " + new Date(l.tipificado_en).toLocaleString("es-CO") : "Sin tipificar",
-            style: { fontWeight: 600, borderRadius: 8, padding: "4px 6px", color: CAP_TIP_COLOR[l.tipificacion] || "inherit", background: l.tipificacion ? CAP_TIP_COLOR[l.tipificacion] + "1f" : "transparent", border: "1px solid " + (l.tipificacion ? CAP_TIP_COLOR[l.tipificacion] + "88" : "var(--line, #555)") },
+            style: { fontWeight: 600, borderRadius: 8, padding: "6px 8px", width: 178, minWidth: 178, maxWidth: "none", height: "auto", fontSize: 13, whiteSpace: "nowrap", color: CAP_TIP_COLOR[l.tipificacion] || "inherit", background: l.tipificacion ? CAP_TIP_COLOR[l.tipificacion] + "1f" : "transparent", border: "1px solid " + (l.tipificacion ? CAP_TIP_COLOR[l.tipificacion] + "88" : "var(--line, #555)") },
             onChange: async e => {
               const v = e.target.value || null;
               const { error } = await sb.rpc("capacidad_tipificar", { p_id: l.id, p_tip: v });
