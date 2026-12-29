@@ -6794,6 +6794,134 @@ function TareasEquipo() {
             resp.length > 0 && React.createElement("div", { className: "fila", style: { gap: 6, marginTop: 6 } }, resp.map(l => React.createElement("a", { key: l.id, className: "btn verde chico", target: "_blank", rel: "noopener", href: waLink(l.telefono, "Hola " + primerNombre(l) + ", revisando Supervisión veo pendiente la tarea «" + t.titulo + "»" + (dv ? ", vencida hace " + dv + " día(s)" : "") + ". ¿Me cuentas cómo va y la marcas en el dashboard? " + APP_URL) }, "WhatsApp a ", primerNombre(l))))));
       })))) : React.createElement("p", { className: "sm muted" }, "No hay tareas con este filtro."));
 }
+
+const CAP_LECT_COLOR = { "Poca carga": "#5B9BF5", "Capacidad óptima": "#4CAF7D", "Sobrecargado": "#E06C6C" };
+const CAP_CAMP_COLOR = c => !c ? "#9B9B9F" : /^Prendidas$/.test(c) ? "#4CAF7D" : /pago|deshabilitada/i.test(c) ? "#E06C6C" : /Apagadas/.test(c) ? "#F2B84B" : "#9B9B9F";
+const CAP_PERFIL = { junior: "Junior", estandar: "Estándar", senior: "Senior" };
+function CapacidadComercial() {
+  const { me, avisar } = useApp();
+  const esAdmin = me && me.rol === "admin";
+  const [lect, setLect] = useState([]);
+  const [cfg, setCfg] = useState([]);
+  const [pend, setPend] = useState(null);
+  const [n, setN] = useState(0);
+  const [emp, setEmp] = useState("");
+  const [desde, setDesde] = useState(sumarDias(hoyISO(), -6));
+  const [hasta, setHasta] = useState(hoyISO());
+  const [hist, setHist] = useState(null);
+  const [cargandoH, setCargandoH] = useState(false);
+  const [verCfg, setVerCfg] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      const u = await sb.from("capacidad_lecturas").select("lote,leido_en").order("leido_en", { ascending: false }).limit(1);
+      const lote = u.data && u.data[0] && u.data[0].lote;
+      const [a, b, c] = await Promise.all([
+        lote ? sb.from("capacidad_lecturas").select("*").eq("lote", lote) : Promise.resolve({ data: [] }),
+        sb.from("capacidad_config").select("*").order("orden"),
+        sb.from("capacidad_solicitudes").select("*").is("procesado_en", null).limit(1)]);
+      if (!vivo) return;
+      setLect(a.data || []); setCfg(b.data || []); setPend((c.data || [])[0] || null);
+    })();
+    return () => { vivo = false; };
+  }, [n]);
+  useEffect(() => {
+    if (!pend) return;
+    const t = setInterval(() => setN(x => x + 1), 5000);
+    return () => clearInterval(t);
+  }, [pend]);
+  async function actualizar() {
+    const { error } = await sb.rpc("capacidad_solicitar");
+    if (error) return avisar("No se pudo pedir la actualización: " + error.message, "error");
+    avisar("Leyendo Kommo y Command Center… tarda alrededor de un minuto");
+    setN(x => x + 1);
+  }
+  async function consultar() {
+    setCargandoH(true);
+    const { data, error } = await sb.rpc("capacidad_historial", { p_desde: desde, p_hasta: hasta, p_clave: emp || null });
+    setCargandoH(false);
+    if (error) return avisar("No se pudo consultar: " + error.message, "error");
+    setHist(data || []);
+  }
+  useEffect(() => { consultar(); }, []);
+  async function guardarCfg(c, campo, valor) {
+    const { error } = await sb.from("capacidad_config").update({ [campo]: valor }).eq("clave", c.clave);
+    if (error) return avisar("No se pudo guardar: " + error.message, "error");
+    avisar("Guardado. Se aplica en la próxima actualización ✓"); setN(x => x + 1);
+  }
+  const orden = Object.fromEntries(cfg.map(c => [c.clave, c.orden]));
+  const filas = lect.filter(l => !emp || l.clave === emp).sort((a, b) => (orden[a.clave] || 99) - (orden[b.clave] || 99));
+  const ultima = lect.length ? lect.reduce((m, l) => l.leido_en > m ? l.leido_en : m, lect[0].leido_en) : null;
+  const num = v => v == null ? "—" : Number(v).toLocaleString("es-CO");
+  const cel = { padding: "6px 8px", borderBottom: "1px solid var(--bd)", textAlign: "right", whiteSpace: "nowrap" };
+  const celI = { ...cel, textAlign: "left" };
+  const th = (t, izq) => React.createElement("th", { key: t, style: { textAlign: izq ? "left" : "right", whiteSpace: "nowrap" } }, t);
+  const totH = hist ? hist.reduce((a, h) => a + (h.leads_dia || 0), 0) : 0;
+  return React.createElement("div", null,
+    React.createElement("div", { className: "pag-cab" },
+      React.createElement("div", null,
+        React.createElement("h1", null, "📈 Control y diagnóstico de capacidad comercial"),
+        React.createElement("p", null, "Chats sin responder, tareas de Kommo, leads y campañas de cada empresa frente a la capacidad de su equipo comercial.")),
+      React.createElement("div", { className: "fila" },
+        React.createElement("span", { className: "xs muted" }, pend ? "Actualizando… (pedido " + horaBog(pend.pedido_en) + ")" : ultima ? "Última lectura: " + fmtFechaHora(ultima) : "Sin lecturas"),
+        React.createElement("button", { type: "button", className: "btn primario", disabled: !!pend, onClick: actualizar }, pend ? "Actualizando…" : "↻ Actualizar datos"))),
+    React.createElement("div", { className: "card seccion" },
+      React.createElement("div", { className: "fila sb", style: { marginBottom: 8, flexWrap: "wrap" } },
+        React.createElement("h3", { style: { margin: 0 } }, "Leads y capacidad · lectura actual"),
+        React.createElement("select", { value: emp, onChange: e => setEmp(e.target.value), style: { width: 260, flex: "none" }, "aria-label": "Empresa" },
+          React.createElement("option", { value: "" }, "Todas las empresas"), cfg.map(c => React.createElement("option", { key: c.clave, value: c.clave }, c.nombre)))),
+      React.createElement("div", { className: "tabla-wrap" }, React.createElement("table", null,
+        React.createElement("thead", null, React.createElement("tr", null, th("Empresa", 1), th("Asesores"), th("Chats sin responder"), th("Campañas", 1), th("Caducadas"), th("Tareas del día"), th("Leads hoy"), th("Leads ayer"), th("Saturación"), th("Lectura de capacidad", 1), th("Acción", 1))),
+        React.createElement("tbody", null, filas.map(l => React.createElement("tr", { key: l.id },
+          React.createElement("td", { style: celI }, React.createElement("b", null, l.nombre), l.error && React.createElement("div", { className: "xs", style: { color: "var(--err)" } }, l.error)),
+          React.createElement("td", { style: cel, title: l.asesores_nombres || "Cantidad manual" }, num(l.asesores), React.createElement("div", { className: "xs muted" }, CAP_PERFIL[l.perfil] || l.perfil, l.asesores_origen === "manual" ? " · manual" : "")),
+          React.createElement("td", { style: cel }, num(l.chats_sin_responder)),
+          React.createElement("td", { style: celI, title: l.campanas_detalle || "" }, React.createElement(Chip, { color: CAP_CAMP_COLOR(l.campanas) }, l.campanas || "—")),
+          React.createElement("td", { style: { ...cel, color: l.tareas_caducadas ? "var(--err)" : null, fontWeight: l.tareas_caducadas ? 700 : null } }, num(l.tareas_caducadas)),
+          React.createElement("td", { style: cel, title: l.tareas_abiertas != null ? l.tareas_abiertas + " tareas abiertas en total" : "" }, num(l.tareas_dia)),
+          React.createElement("td", { style: cel }, num(l.leads_hoy)),
+          React.createElement("td", { style: cel }, num(l.leads_ayer)),
+          React.createElement("td", { style: cel }, l.saturacion == null ? "—" : Math.round(l.saturacion * 100) + "%"),
+          React.createElement("td", { style: celI }, l.lectura ? React.createElement(Chip, { color: CAP_LECT_COLOR[l.lectura] }, l.lectura) : "—"),
+          React.createElement("td", { style: celI }, React.createElement("span", { className: "xs muted" }, "Pendiente de tipificación")))),
+          !filas.length && React.createElement("tr", null, React.createElement("td", { colSpan: 11, className: "muted" }, "Aún no hay lecturas. Pulsa “Actualizar datos”."))))),
+      React.createElement("p", { className: "xs muted", style: { marginTop: 8 } },
+        "Chats sin responder: conversaciones con un mensaje entrante en las últimas 24 horas que nadie respondió. Tareas del día: tareas abiertas de Kommo que vencen hoy o ya vencieron. Asesores: los que tuvieron actividad en Command Center los últimos 7 días. ",
+        "Saturación = (leads nuevos y chats sin responder × minutos por lead + tareas del día × minutos por tarea) ÷ (asesores × 390 min; sábado 195). Menos de 70%: poca carga · 70% a 115%: óptima · más de 115%: sobrecargado.")),
+    React.createElement("div", { className: "card seccion" },
+      React.createElement("h3", null, "Histórico"),
+      React.createElement("div", { className: "fila", style: { gap: 8, flexWrap: "wrap", marginBottom: 10 } },
+        React.createElement("select", { value: emp, onChange: e => setEmp(e.target.value), style: { width: 240, flex: "none" }, "aria-label": "Empresa del histórico" },
+          React.createElement("option", { value: "" }, "Todas las empresas"), cfg.map(c => React.createElement("option", { key: c.clave, value: c.clave }, c.nombre))),
+        React.createElement("label", { className: "fila sm", style: { flexWrap: "nowrap" } }, "Desde ", React.createElement("input", { type: "date", value: desde, max: hasta, onChange: e => e.target.value && setDesde(e.target.value), style: { width: 160 } })),
+        React.createElement("label", { className: "fila sm", style: { flexWrap: "nowrap" } }, "Hasta ", React.createElement("input", { type: "date", value: hasta, min: desde, max: hoyISO(), onChange: e => e.target.value && setHasta(e.target.value), style: { width: 160 } })),
+        React.createElement("button", { type: "button", className: "btn", disabled: cargandoH, onClick: consultar }, cargandoH ? "Consultando…" : "Consultar"),
+        hist && React.createElement("span", { className: "xs muted" }, "Leads en el periodo: ", React.createElement("b", null, num(totH)))),
+      hist && React.createElement("div", { className: "tabla-wrap", style: { maxHeight: 520, overflow: "auto" } }, React.createElement("table", null,
+        React.createElement("thead", null, React.createElement("tr", null, th("Fecha", 1), th("Empresa", 1), th("Leads del día"), th("Chats sin responder"), th("Caducadas"), th("Tareas del día"), th("Asesores"), th("Campañas", 1), th("Saturación"), th("Lectura", 1))),
+        React.createElement("tbody", null, hist.map(h => React.createElement("tr", { key: h.fecha + h.clave },
+          React.createElement("td", { style: celI }, fmtFecha(h.fecha)),
+          React.createElement("td", { style: celI }, h.nombre),
+          React.createElement("td", { style: cel }, num(h.leads_dia)),
+          React.createElement("td", { style: cel }, num(h.chats_sin_responder)),
+          React.createElement("td", { style: cel }, num(h.tareas_caducadas)),
+          React.createElement("td", { style: cel }, num(h.tareas_dia)),
+          React.createElement("td", { style: cel }, num(h.asesores)),
+          React.createElement("td", { style: celI }, h.campanas || "—"),
+          React.createElement("td", { style: cel }, h.saturacion == null ? "—" : Math.round(h.saturacion * 100) + "%"),
+          React.createElement("td", { style: celI, title: h.leido_en ? "Lectura de las " + horaBog(h.leido_en) + (h.lecturas_dia > 1 ? " (última de " + h.lecturas_dia + ")" : "") : "" }, h.lectura || "—")))))),
+      React.createElement("p", { className: "xs muted", style: { marginTop: 8 } }, "Los leads de cualquier fecha salen de Kommo. Chats, tareas, campañas y saturación aparecen solo en los días en que se actualizaron los datos (si hubo varias lecturas, se muestra la última del día).")),
+    React.createElement("div", { className: "card seccion" },
+      React.createElement("div", { className: "fila sb" }, React.createElement("h3", { style: { margin: 0 } }, "Perfil y asesores por empresa"),
+        React.createElement("button", { type: "button", className: "btn", onClick: () => setVerCfg(!verCfg) }, verCfg ? "Ocultar" : "Ver")),
+      verCfg && React.createElement("div", { className: "tabla-wrap", style: { marginTop: 8 } }, React.createElement("table", null,
+        React.createElement("thead", null, React.createElement("tr", null, th("Empresa", 1), th("Perfil comercial", 1), th("Asesores si no hay actividad en Command Center", 1))),
+        React.createElement("tbody", null, cfg.map(c => React.createElement("tr", { key: c.clave },
+          React.createElement("td", { style: celI }, c.nombre),
+          React.createElement("td", { style: celI }, esAdmin ? React.createElement("select", { value: c.perfil, onChange: e => guardarCfg(c, "perfil", e.target.value), style: { width: 140 } }, Object.entries(CAP_PERFIL).map(([v, t]) => React.createElement("option", { key: v, value: v }, t))) : CAP_PERFIL[c.perfil]),
+          React.createElement("td", { style: celI }, esAdmin ? React.createElement("input", { type: "number", min: 0, defaultValue: c.asesores_manual || "", style: { width: 80 }, onBlur: e => { const v = e.target.value === "" ? null : Number(e.target.value); if (v !== c.asesores_manual) guardarCfg(c, "asesores_manual", v); } }) : c.asesores_manual)))))),
+      React.createElement("p", { className: "xs muted", style: { marginTop: 8 } }, "Minutos por lead / por tarea: Junior 14 / 8 · Estándar 11 / 6 · Senior 8 / 4,5 (Excel de capacidad comercial). Solo un administrador puede cambiar estos datos.")));
+}
 function Supervision(){const{data:e,me:a,avisar:avisarR}=useApp(),[t,r]=useState(hoyISO()),n=e.lideres.filter(e=>e.activo&&!1!==e.usa_mi_dia).map(a=>calcularDia(e,a.id,t)).filter(Boolean),[l,c]=useState(n[0]?n[0].lider.id:null),s=n.find(e=>e.lider.id===l)||n[0],i={no_entro:["No ingresó","#E06C6C"],entro:["Entró · sin abrir día","#F2B84B"],abierto:["Día abierto","#5B9BF5"],cerrado:["Día cerrado","#4CAF7D"]},o=n.reduce((e,a)=>e+a.hoy.length,0),m=n.reduce((e,a)=>e+a.recHechas,0),d=n.length,u=[{v:n.filter(e=>"no_entro"!==e.estado).length+"/"+d,l:"Iniciaron sesión",c:"#A78BFA"},{v:n.filter(e=>["abierto","cerrado"].includes(e.estado)).length+"/"+d,l:"Abrieron su día",c:"#5B9BF5"},{v:n.filter(e=>"cerrado"===e.estado).length+"/"+d,l:"Cerraron su día",c:"#4CAF7D"},{v:(o?Math.round(m/o*100):0)+"%",l:"Recurrentes cumplidas",c:"#43D9A8"},{v:n.reduce((e,a)=>e+a.agNo,0),l:"Agendas no realizadas",c:"#E06C6C"}];return React.createElement("div",null,React.createElement("div",{className:"pag-cab"},React.createElement("div",null,React.createElement("h1",null,"🛰 Supervisión del equipo"),React.createElement("p",null,"Quién entró, quién abrió y cerró su día, y qué no se cumplió.")),React.createElement("div",{className:"fila"},React.createElement("label",{className:"fila sm",style:{flexWrap:"nowrap"}},"Día ",React.createElement("input",{type:"date",value:t,max:hoyISO(),onChange:e=>e.target.value&&r(e.target.value),style:{width:170}})),React.createElement("button",{type:"button",className:"btn",onClick:()=>descargarRespaldo(avisarR)},"⬇ Descargar respaldo"))),(e.alertas||[]).filter(x=>Date.now()-new Date(x.creada_en)<6048e5).slice(0,5).map(x=>React.createElement("div",{key:x.id,className:"aviso error",style:{marginBottom:8}},"⚠ ",fmtFechaHora(x.creada_en)," · ",x.detalle)),React.createElement("div",{className:"grid",style:{gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))"}},u.map(e=>React.createElement("div",{key:e.l,className:"kpi",style:{"--c":e.c}},React.createElement("div",{className:"v"},e.v),React.createElement("div",{className:"l"},e.l)))),React.createElement("div",{className:"card seccion tabla-wrap"},React.createElement("table",null,React.createElement("thead",null,React.createElement("tr",null,React.createElement("th",null,"Persona"),React.createElement("th",null,"Estado"),React.createElement("th",null,"Ingresó"),React.createElement("th",null,"Abrió"),React.createElement("th",null,"Cerró"),React.createElement("th",null,"Recurrentes"),React.createElement("th",null,"Tareas hoy"),React.createElement("th",null,"Agenda"),React.createElement("th",null,"Acciones"),React.createElement("th",null,"%"),React.createElement("th",null))),React.createElement("tbody",null,n.map(e=>{const a=i[e.estado],t=e.jornada||{};return React.createElement("tr",{key:e.lider.id,style:e.lider.id===(s&&s.lider.id)?{background:"rgba(139,92,246,.10)"}:null},React.createElement("td",null,React.createElement("b",null,e.lider.nombre),React.createElement("div",{className:"xs muted"},e.lider.cargo||"")),React.createElement("td",null,React.createElement(Chip,{color:a[1]},a[0])),React.createElement("td",null,horaBog(t.ingreso_en)),React.createElement("td",null,horaBog(t.abierta_en)),React.createElement("td",null,horaBog(t.cerrada_en)),React.createElement("td",null,e.recHechas,"/",e.hoy.length),React.createElement("td",null,e.tarHoy),React.createElement("td",{style:e.agNo?{color:"var(--err)",fontWeight:700}:null},e.agHechas,"/",e.agenda.length),React.createElement("td",null,e.acciones),React.createElement("td",null,"no_entro"===e.estado?"—":e.pct+"%"),React.createElement("td",null,React.createElement("button",{type:"button",className:"btn",onClick:()=>c(e.lider.id)},"Ver")))}),!n.length&&React.createElement("tr",null,React.createElement("td",{colSpan:"11",className:"muted"},"No hay personas con Mi día."))))),React.createElement(TareasEquipo,null),s&&React.createElement("div",{className:"seccion"},React.createElement(ReporteDia,{d:s,iso:t}),React.createElement("div",{className:"fila",style:{marginTop:10}},s.lider.telefono&&React.createElement("a",{className:"btn verde",target:"_blank",rel:"noopener",href:waLink(s.lider.telefono,"cerrado"===s.estado?"Hola "+primerNombre(s.lider)+", revisé tu reporte del día en el dashboard de Genelypse.":"Hola "+primerNombre(s.lider)+", aún no tengo tu "+("abierto"===s.estado?"cierre":"apertura")+" de día en el dashboard de Genelypse. ¿Lo haces por favor? "+APP_URL)},"cerrado"===s.estado?"Escribirle por WhatsApp":"Recordarle por WhatsApp"))))}function RutinaForm({inicial:e,liderId:a,onGuardar:t,onCancelar:r,onBorrar:n}){const{data:l}=useApp(),[c,s]=useState(()=>({mision:"",know_how:"",frecuencia:"diaria",dias_semana:[],dias_mes:[],ultimo_dia:!1,frecuencia_txt:"",momento:"durante",marca:"una",personas:[],activa:!0,...e||{}})),[i,o]=useState((c.dias_mes||[]).join(", ")),[m,d]=useState(!1),u=(e,a)=>s(t=>({...t,[e]:a}));return React.createElement("form",{onSubmit:async function(e){e.preventDefault();const r=i.split(/[^0-9]+/).map(Number).filter(e=>e>=1&&e<=31);d(!0),await t({lider_id:a,mision:c.mision.trim(),know_how:c.know_how.trim(),frecuencia:c.frecuencia,dias_semana:"semanal"===c.frecuencia?c.dias_semana:[],dias_mes:"mensual"===c.frecuencia?r:[],ultimo_dia:"mensual"===c.frecuencia&&c.ultimo_dia,frecuencia_txt:c.frecuencia_txt.trim()||null,momento:c.momento,marca:c.marca,personas:"persona"===c.marca?c.personas:[],activa:c.activa}),d(!1)},className:"grid formu",style:{gridTemplateColumns:"repeat(2,minmax(0,1fr))"}},React.createElement(Campo,{label:"Misión",span:2},React.createElement("input",{required:!0,value:c.mision,onChange:e=>u("mision",e.target.value)})),React.createElement(Campo,{label:"Cómo se hace (Know How)",span:2},React.createElement("textarea",{value:c.know_how,onChange:e=>u("know_how",e.target.value),rows:3})),React.createElement(Campo,{label:"Frecuencia"},React.createElement("select",{value:c.frecuencia,onChange:e=>u("frecuencia",e.target.value)},FRECUENCIAS.map(e=>React.createElement("option",{key:e.id,value:e.id},e.label)))),React.createElement(Campo,{label:"Momento del día"},React.createElement("select",{value:c.momento,onChange:e=>u("momento",e.target.value)},MOMENTOS.map(e=>React.createElement("option",{key:e.id,value:e.id},e.label)))),"semanal"===c.frecuencia&&React.createElement(Campo,{label:"¿Qué días?",span:2},React.createElement("div",{className:"fila",style:{gap:6}},[1,2,3,4,5,6].map(e=>{const a=c.dias_semana.includes(e);return React.createElement("button",{type:"button",key:e,style:ESTILO_CHIP_ITEM(a),"aria-pressed":a,onClick:()=>u("dias_semana",a?c.dias_semana.filter(a=>a!==e):[...c.dias_semana,e].sort())},DIAS_SEM[e])}))),"mensual"===c.frecuencia&&React.createElement(React.Fragment,null,React.createElement(Campo,{label:"Días del mes",ayuda:"Ej: 1  ·  12, 28  ·  15, 30"},React.createElement("input",{value:i,onChange:e=>o(e.target.value)})),React.createElement(Campo,{label:"Último día del mes"},React.createElement("label",{className:"fila sm",style:{minHeight:42}},React.createElement("input",{type:"checkbox",checked:c.ultimo_dia,onChange:e=>u("ultimo_dia",e.target.checked)})," También el último día"))),React.createElement(Campo,{label:"Se marca"},React.createElement("select",{value:c.marca,onChange:e=>u("marca",e.target.value)},MARCAS.map(e=>React.createElement("option",{key:e.id,value:e.id},e.label)))),React.createElement(Campo,{label:"Cómo aparece en el Excel (opcional)"},React.createElement("input",{value:c.frecuencia_txt||"",onChange:e=>u("frecuencia_txt",e.target.value),placeholder:"Ej: Empresa por día"})),"persona"===c.marca&&React.createElement(Campo,{label:"Personas que verifica",span:2},React.createElement(SelectLideres,{lideres:l.lideres.filter(e=>e.id!==a),value:c.personas,onChange:e=>u("personas",e),multiple:!0})),React.createElement(Campo,{label:"Activa",span:2},React.createElement("label",{className:"fila sm"},React.createElement("input",{type:"checkbox",checked:c.activa,onChange:e=>u("activa",e.target.checked)})," Aparece en Mi día")),React.createElement("div",{className:"fila"},React.createElement("button",{type:"submit",className:"btn primario",disabled:m},e?"Guardar cambios":"Crear rutina"),React.createElement("button",{type:"button",className:"btn",onClick:r},"Cancelar"),n&&React.createElement("button",{type:"button",className:"btn peligro",onClick:n},"Eliminar")))}function Rutinas(){const{data:e,me:a,avisar:t,recargar:r}=useApp(),n=e.lideres.filter(e=>e.activo&&!1!==e.usa_mi_dia),[l,c]=useState(!1!==a.usa_mi_dia?a.id:(n[0]||{}).id),[s,i]=useState("todas"),[o,m]=useState(null),[d,u]=useState(!1),p=byId(e.lideres,l),E="admin"===a.rol||a.id===l,R=e=>"diaria"===e.frecuencia?"diarias":"semanal"===e.frecuencia?"semanales":"mensual"!==e.frecuencia||esOtraRutina(e)?"otras":"mensuales",h=e.rutinas.filter(e=>e.lider_id===l).sort((e,a)=>e.orden-a.orden),g=h.filter(e=>"todas"===s||R(e)===s),b=(p&&p.empresas_semana||[]).map(a=>byId(e.empresas,a)).filter(Boolean);const v={diarias:"#A78BFA",semanales:"#5B9BF5",mensuales:"#4CAF7D",otras:"#9B9B9F"};return React.createElement("div",null,React.createElement("div",{className:"pag-cab"},React.createElement("div",null,React.createElement("h1",null,"🔁 Rutinas"),React.createElement("p",null,"Las funciones recurrentes de cada persona. El administrador edita las de todos; cada persona, las suyas.")),E&&p&&React.createElement("button",{type:"button",className:"btn primario",onClick:()=>m({})},"+ Nueva rutina")),React.createElement("div",{className:"filtros"},React.createElement("select",{value:l||"",onChange:e=>c(e.target.value),"aria-label":"Persona"},n.map(e=>React.createElement("option",{key:e.id,value:e.id},e.nombre))),React.createElement("select",{value:s,onChange:e=>i(e.target.value),"aria-label":"Frecuencia"},React.createElement("option",{value:"todas"},"Todas las frecuencias"),React.createElement("option",{value:"diarias"},"Diarias"),React.createElement("option",{value:"semanales"},"Semanales"),React.createElement("option",{value:"mensuales"},"Del mes"),React.createElement("option",{value:"otras"},"Cuando se presente o sin fecha"))),React.createElement("div",{className:"card seccion"},React.createElement("div",{className:"fila sb"},React.createElement("h3",{style:{margin:0}},"🏢 Empresas a cargo esta semana"),E&&React.createElement("button",{type:"button",className:"md-link",onClick:()=>u(!d)},d?"Listo":"Cambiar")),React.createElement("p",{className:"xs muted"},"Las rutinas “por empresa” se marcan con estas empresas."),d?React.createElement("div",{className:"fila",style:{gap:6}},e.empresas.filter(e=>!e.archivada).map(e=>{const a=(p.empresas_semana||[]).includes(e.id);return React.createElement("button",{type:"button",key:e.id,style:ESTILO_CHIP_ITEM(a),"aria-pressed":a,onClick:()=>async function(e){const{error:a}=await sb.from("lideres").update({empresas_semana:e}).eq("id",l);a?t("No se pudo guardar: "+a.message,"error"):r("lideres")}(a?p.empresas_semana.filter(a=>a!==e.id):[...p.empresas_semana||[],e.id])},e.nombre)})):React.createElement("div",{className:"fila",style:{gap:6}},b.length?b.map(e=>React.createElement(Chip,{key:e.id},e.nombre)):React.createElement("span",{className:"sm muted"},"Ninguna."))),React.createElement("div",{className:"card seccion tabla-wrap"},g.length?React.createElement("table",null,React.createElement("thead",null,React.createElement("tr",null,React.createElement("th",null,"Misión"),React.createElement("th",null,"Frecuencia"),React.createElement("th",null,"Momento"),React.createElement("th",null,"Se marca"),React.createElement("th",null,"Cómo se hace"),E&&React.createElement("th",null))),React.createElement("tbody",null,g.map(e=>React.createElement("tr",{key:e.id,style:e.activa?null:{opacity:.5}},React.createElement("td",null,React.createElement("b",null,e.mision),!e.activa&&React.createElement("div",{className:"xs muted"},"Inactiva")),React.createElement("td",null,React.createElement(Chip,{color:v[R(e)]},frecuenciaTxt(e))),React.createElement("td",{className:"sm"},(byId(MOMENTOS,e.momento)||{}).label),React.createElement("td",{className:"sm"},(byId(MARCAS,e.marca)||{}).label),React.createElement("td",{className:"xs muted",style:{maxWidth:420}},e.know_how),E&&React.createElement("td",null,React.createElement("button",{type:"button",className:"btn",onClick:()=>m(e)},"Editar")))))):React.createElement(Vacio,{icono:"🔁",titulo:"Sin rutinas",texto:h.length?"No hay rutinas con ese filtro.":"Esta persona todavía no tiene rutinas cargadas."})),o&&React.createElement(Modal,{titulo:o.id?"Editar rutina":"Nueva rutina · "+(p?p.nombre:""),onClose:()=>m(null),ancho:720},React.createElement(RutinaForm,{inicial:o.id?o:null,liderId:l,onGuardar:async function(e){const a=o.id?await sb.from("rutinas").update(e).eq("id",o.id):await sb.from("rutinas").insert({...e,orden:h.length+1});if(a.error)return t("No se pudo guardar: "+a.error.message,"error");m(null),r("rutinas"),t("Rutina guardada ✓")},onCancelar:()=>m(null),onBorrar:o.id?async function(){if(!confirm("¿Eliminar esta rutina? Se borra también su historial de marcas."))return;const{error:e}=await sb.from("rutinas").delete().eq("id",o.id);if(e)return t("No se pudo eliminar: "+e.message,"error");m(null),r("rutinas"),t("Rutina eliminada")}:null})))}
 
 const TRAFICO_ESTADOS = [
@@ -7645,6 +7773,10 @@ const TABS = [{
   id: "rutinas",
   label: "🔁 Rutinas",
   C: Rutinas
+}, {
+  id: "capacidad",
+  label: "📈 Capacidad comercial",
+  C: CapacidadComercial
 }, {
   id: "supervision",
   label: "🛰 Supervisión",
