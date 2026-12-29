@@ -6796,6 +6796,7 @@ function TareasEquipo() {
 }
 
 const CAP_LECT_COLOR = { "Poca carga": "#5B9BF5", "Capacidad óptima": "#4CAF7D", "Sobrecargado": "#E06C6C" };
+const CAP_TIP_COLOR = { "Con pista": "#2E9E5B", "Pocos Leads": "#F08C2E", "Revisar Campañas": "#E04848", "Apagar Campañas": "#8B5CF6" };
 const CAP_CAMP_COLOR = c => !c ? "#9B9B9F" : /^Prendidas$/.test(c) ? "#4CAF7D" : /pago|deshabilitada/i.test(c) ? "#E06C6C" : /Apagadas/.test(c) ? "#F2B84B" : "#9B9B9F";
 const CAP_PERFIL = { junior: "Junior", estandar: "Estándar", senior: "Senior" };
 function CapacidadComercial() {
@@ -6884,7 +6885,17 @@ function CapacidadComercial() {
           React.createElement("td", { style: cel }, num(l.leads_antiayer)),
           React.createElement("td", { style: cel }, l.saturacion == null ? "—" : Math.round(l.saturacion * 100) + "%"),
           React.createElement("td", { style: celI }, l.lectura ? React.createElement(Chip, { color: CAP_LECT_COLOR[l.lectura] }, l.lectura) : "—"),
-          React.createElement("td", { style: celI }, React.createElement("span", { className: "xs muted" }, "Pendiente de tipificación"))),
+          React.createElement("td", { style: celI }, React.createElement("select", {
+            value: l.tipificacion || "",
+            title: l.tipificado_en ? "Tipificado " + new Date(l.tipificado_en).toLocaleString("es-CO") : "Sin tipificar",
+            style: { fontWeight: 600, borderRadius: 8, padding: "4px 6px", color: CAP_TIP_COLOR[l.tipificacion] || "inherit", background: l.tipificacion ? CAP_TIP_COLOR[l.tipificacion] + "1f" : "transparent", border: "1px solid " + (l.tipificacion ? CAP_TIP_COLOR[l.tipificacion] + "88" : "var(--line, #555)") },
+            onChange: async e => {
+              const v = e.target.value || null;
+              const { error } = await sb.rpc("capacidad_tipificar", { p_id: l.id, p_tip: v });
+              if (error) { avisar && avisar("No se pudo guardar: " + error.message); return; }
+              setLect(xs => xs.map(x => x.id === l.id ? { ...x, tipificacion: v, tipificado_en: new Date().toISOString() } : x));
+            }
+          }, React.createElement("option", { value: "" }, "— Tipificar —"), Object.keys(CAP_TIP_COLOR).map(k => React.createElement("option", { key: k, value: k, style: { color: CAP_TIP_COLOR[k] } }, k))))),
           ...(Array.isArray(l.por_usuario) ? l.por_usuario : []).filter(u => u.chats || u.tareas_dia || u.leads_hoy || u.leads_ayer).map(u => React.createElement("tr", { key: l.id + "-" + u.uid, style: { background: "rgba(139,92,246,.06)" } },
             React.createElement("td", { style: { ...celI, paddingLeft: 22 } }, "↳ ", u.usuario),
             React.createElement("td", { style: cel }, "1"),
